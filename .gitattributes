@@ -1,0 +1,3 @@
+* text=auto eol=lf
+# Byte-for-byte: the request file is identified by its hash.
+*.jsonl -text
