@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// What came back for one request, as saved in the recording.
-#[derive(Default, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 pub struct Response {
     /// Missing when no HTTP response arrived.
     pub status: Option<u16>,
@@ -15,7 +15,7 @@ pub struct Response {
     pub total_ms: u64,
 }
 
-#[derive(Default, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 pub struct ToolCall {
     pub id: String,
     pub name: String,

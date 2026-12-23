@@ -1,0 +1,517 @@
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::checks::{NAMES, Needs, Outcome, SAME_TOOL_CHOICE, completed};
+use crate::interval::{self, Verdict};
+use crate::report;
+use crate::response::Response;
+
+const MAX_EXAMPLES: usize = 5;
+
+#[derive(clap::Args)]
+pub struct Args {
+    /// First recording of the old setup
+    #[arg(long)]
+    old: PathBuf,
+    /// Second recording of the old setup, used to measure normal variation
+    #[arg(long)]
+    control: PathBuf,
+    /// Recording of the new setup
+    #[arg(long)]
+    new: PathBuf,
+    /// Allowed increase in failures, in percentage points
+    #[arg(long, default_value = "2", value_parser = parse_margin)]
+    margin: f64,
+    /// Print the report as JSON
+    #[arg(long)]
+    json: bool,
+}
+
+fn parse_margin(text: &str) -> Result<f64, String> {
+    match text.parse::<f64>() {
+        Ok(margin) if (0.0..100.0).contains(&margin) => Ok(margin),
+        _ => Err("must be a number from 0 up to 100".into()),
+    }
+}
+
+#[derive(Deserialize)]
+struct Header {
+    gate_recording: u32,
+    requests_sha256: String,
+    request_count: usize,
+}
+
+#[derive(Deserialize)]
+struct Line {
+    id: String,
+    body: Value,
+    expect: Option<String>,
+    #[serde(flatten)]
+    response: Response,
+}
+
+/// One request with its three responses.
+pub struct Item {
+    pub id: String,
+    pub needs: Needs,
+    pub old: Response,
+    pub control: Response,
+    pub new: Response,
+}
+
+/// Rates, margins and intervals are fractions, so 0.02 is two percentage points.
+#[derive(Serialize)]
+pub struct Report<'a> {
+    pub verdict: Verdict,
+    pub margin: f64,
+    pub requests: usize,
+    /// Requests where only completion and length could be judged.
+    pub requests_without_content_check: usize,
+    pub requests_with_unread_schema: usize,
+    pub checks: Vec<Check<'a>>,
+    /// Never affects the verdict.
+    pub text_changes: TextChanges,
+    /// Never affects the verdict.
+    pub latency: Latencies,
+}
+
+#[derive(Serialize)]
+pub struct Check<'a> {
+    pub name: &'static str,
+    /// Which recording `new` is measured against.
+    pub baseline: &'static str,
+    pub verdict: Verdict,
+    /// The old setup failed this check against itself.
+    pub unstable: bool,
+    /// Requests where the check applies on both sides.
+    pub requests: usize,
+    pub baseline_rate: f64,
+    pub new_rate: f64,
+    pub interval: (f64, f64),
+    pub newly_failing: usize,
+    /// The first few newly failing requests.
+    pub examples: Vec<Example<'a>>,
+}
+
+#[derive(Serialize)]
+pub struct Example<'a> {
+    pub id: &'a str,
+    pub reason: String,
+    pub old: &'a Response,
+    pub new: &'a Response,
+}
+
+/// How many free-text responses differ from the old recording.
+#[derive(Serialize)]
+pub struct TextChanges {
+    pub control: Changed,
+    pub new: Changed,
+}
+
+#[derive(Default, Serialize)]
+pub struct Changed {
+    pub changed: usize,
+    pub requests: usize,
+}
+
+#[derive(Serialize)]
+pub struct Latencies {
+    pub old: Option<Latency>,
+    pub control: Option<Latency>,
+    pub new: Option<Latency>,
+}
+
+/// Completed requests only, so fast failures do not look like a speed-up.
+#[derive(Serialize)]
+pub struct Latency {
+    pub median_ms: u64,
+    pub p95_ms: u64,
+}
+
+/// Returns the overall verdict and the text to print.
+pub fn run(args: Args) -> Result<(Verdict, String), String> {
+    let items = load(&args.old, &args.control, &args.new)?;
+    let report = compare(&items, args.margin / 100.0);
+    let text = if args.json {
+        report::json(&report)
+    } else {
+        report::terminal(&report)
+    };
+    Ok((report.verdict, text))
+}
+
+fn load(old: &Path, control: &Path, new: &Path) -> Result<Vec<Item>, String> {
+    let paths = [old, control, new];
+    let real = paths.map(|p| p.canonicalize().ok());
+    for (a, b) in [(0, 1), (0, 2), (1, 2)] {
+        if real[a].is_some() && real[a] == real[b] {
+            let show = paths[a].display();
+            return Err(format!(
+                "{show} was given twice; each run needs its own file"
+            ));
+        }
+    }
+    let (hash, old_lines) = read(old)?;
+    let mut others = Vec::new();
+    for path in [control, new] {
+        let (other_hash, lines) = read(path)?;
+        if other_hash != hash {
+            return Err(format!(
+                "{} and {} were made from different request files",
+                old.display(),
+                path.display()
+            ));
+        }
+        let responses: HashMap<_, _> = lines.into_iter().map(|l| (l.id, l.response)).collect();
+        others.push((path, responses));
+    }
+    let take = |(path, responses): &mut (&Path, HashMap<String, Response>), id: &str| {
+        responses
+            .remove(id)
+            .ok_or_else(|| format!("{} has no response for {id:?}", path.display()))
+    };
+    old_lines
+        .into_iter()
+        .map(|line| {
+            Ok(Item {
+                control: take(&mut others[0], &line.id)?,
+                new: take(&mut others[1], &line.id)?,
+                needs: Needs::new(&line.body, line.expect),
+                old: line.response,
+                id: line.id,
+            })
+        })
+        .collect()
+}
+
+fn read(path: &Path) -> Result<(String, Vec<Line>), String> {
+    let show = path.display();
+    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {show}: {e}"))?;
+    let mut rows = bytes.split(|b| *b == b'\n').filter(|row| !row.is_empty());
+    let header: Header = rows
+        .next()
+        .and_then(|row| serde_json::from_slice(row).ok())
+        .ok_or_else(|| format!("{show} is not a gate recording"))?;
+    if header.gate_recording != 1 {
+        let version = header.gate_recording;
+        return Err(format!("{show} uses unsupported format version {version}"));
+    }
+    let mut lines = Vec::new();
+    for (index, row) in rows.enumerate() {
+        let line = serde_json::from_slice::<Line>(row).map_err(|e| {
+            format!(
+                "{show} is damaged or incomplete at response {}: {e}",
+                index + 1
+            )
+        })?;
+        lines.push(line);
+    }
+    if lines.len() != header.request_count || lines.is_empty() {
+        return Err(format!(
+            "{show} is incomplete: it has {} of {} responses",
+            lines.len(),
+            header.request_count
+        ));
+    }
+    Ok((header.requests_sha256, lines))
+}
+
+pub fn compare(items: &[Item], margin: f64) -> Report<'_> {
+    let outcomes: Vec<[[Outcome; 6]; 3]> = items
+        .iter()
+        .map(|i| [&i.old, &i.control, &i.new].map(|r| i.needs.check(r, &i.old)))
+        .collect();
+    let pairs: Vec<(usize, Pairs)> = (0..NAMES.len())
+        .map(|check| (check, Pairs::count(&outcomes, check, baseline(check), NEW)))
+        .filter(|(_, pairs)| pairs.n > 0)
+        .collect();
+    let applicable = pairs.len();
+    let checks: Vec<Check> = pairs
+        .into_iter()
+        .map(|(check, pairs)| judge(check, &pairs, items, &outcomes, margin, applicable))
+        .collect();
+    let any = |verdict| checks.iter().any(|c| c.verdict == verdict);
+    let verdict = if any(Verdict::Fail) {
+        Verdict::Fail
+    } else if any(Verdict::Inconclusive) {
+        Verdict::Inconclusive
+    } else {
+        Verdict::Pass
+    };
+    let count = |test: fn(&Needs) -> bool| items.iter().filter(|i| test(&i.needs)).count();
+    Report {
+        verdict,
+        margin,
+        requests: items.len(),
+        requests_without_content_check: count(|n| !n.checks_content()),
+        requests_with_unread_schema: count(|n| n.unread_schema),
+        checks,
+        text_changes: TextChanges {
+            control: changed(items, |i| &i.control),
+            new: changed(items, |i| &i.new),
+        },
+        latency: Latencies {
+            old: latency(items, |i| &i.old),
+            control: latency(items, |i| &i.control),
+            new: latency(items, |i| &i.new),
+        },
+    }
+}
+
+/// Failure counts over the requests where a check applies on both sides.
+#[derive(Default)]
+struct Pairs {
+    n: usize,
+    before: usize,
+    after: usize,
+    worse: Vec<usize>,
+}
+
+impl Pairs {
+    fn count(outcomes: &[[[Outcome; 6]; 3]], check: usize, before: usize, after: usize) -> Self {
+        let mut pairs = Self::default();
+        for (index, runs) in outcomes.iter().enumerate() {
+            let (Some(old), Some(new)) = (&runs[before][check], &runs[after][check]) else {
+                continue;
+            };
+            pairs.n += 1;
+            pairs.before += usize::from(old.is_err());
+            pairs.after += usize::from(new.is_err());
+            if old.is_ok() && new.is_err() {
+                pairs.worse.push(index);
+            }
+        }
+        pairs
+    }
+
+    /// Requests that failed only in the earlier run.
+    fn better(&self) -> usize {
+        self.worse.len() + self.before - self.after
+    }
+
+    fn verdict(&self, margin: f64, checks: usize) -> Verdict {
+        interval::verdict(self.worse.len(), self.better(), self.n, margin, checks)
+    }
+}
+
+const OLD: usize = 0;
+const CONTROL: usize = 1;
+const NEW: usize = 2;
+
+/// Which run a check measures `new` against.
+fn baseline(check: usize) -> usize {
+    if check == SAME_TOOL_CHOICE {
+        CONTROL
+    } else {
+        OLD
+    }
+}
+
+fn judge<'a>(
+    check: usize,
+    pairs: &Pairs,
+    items: &'a [Item],
+    outcomes: &[[[Outcome; 6]; 3]],
+    margin: f64,
+    applicable: usize,
+) -> Check<'a> {
+    let uses_control = baseline(check) == CONTROL;
+    let noise = Pairs::count(outcomes, check, OLD, CONTROL);
+    let unstable = !uses_control && noise.n > 0 && noise.verdict(margin, 1) == Verdict::Fail;
+    let interval = interval::increase(pairs.worse.len(), pairs.better(), pairs.n, interval::Z);
+    let examples = pairs.worse.iter().take(MAX_EXAMPLES).map(|&index| Example {
+        id: &items[index].id,
+        reason: match &outcomes[index][NEW][check] {
+            Some(Err(reason)) => reason.clone(),
+            _ => String::new(),
+        },
+        old: &items[index].old,
+        new: &items[index].new,
+    });
+    Check {
+        name: NAMES[check],
+        baseline: if uses_control { "control" } else { "old" },
+        verdict: if unstable {
+            Verdict::Inconclusive
+        } else {
+            pairs.verdict(margin, applicable)
+        },
+        unstable,
+        requests: pairs.n,
+        baseline_rate: pairs.before as f64 / pairs.n as f64,
+        new_rate: pairs.after as f64 / pairs.n as f64,
+        interval,
+        newly_failing: pairs.worse.len(),
+        examples: examples.collect(),
+    }
+}
+
+fn changed(items: &[Item], pick: fn(&Item) -> &Response) -> Changed {
+    let mut result = Changed::default();
+    for item in items {
+        let (old, other) = (&item.old, pick(item));
+        let usable = |r: &Response| completed(r).is_ok() && !r.text.trim().is_empty();
+        if !item.needs.json && usable(old) && usable(other) {
+            result.requests += 1;
+            result.changed += usize::from(old.text != other.text);
+        }
+    }
+    result
+}
+
+fn latency(items: &[Item], pick: fn(&Item) -> &Response) -> Option<Latency> {
+    let mut times: Vec<u64> = items
+        .iter()
+        .map(pick)
+        .filter(|r| completed(r).is_ok())
+        .map(|r| r.total_ms)
+        .collect();
+    times.sort_unstable();
+    // The smallest time that covers the given share of requests.
+    let at = |percent: usize| times.get((times.len() * percent).div_ceil(100).max(1) - 1);
+    Some(Latency {
+        median_ms: *at(50)?,
+        p95_ms: *at(95)?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::response::ToolCall;
+    use serde_json::json;
+
+    /// SplitMix64: a small repeatable random source.
+    struct Random(u64);
+
+    impl Random {
+        fn chance(&mut self, probability: f64) -> bool {
+            self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut x = self.0;
+            x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            ((x ^ (x >> 31)) as f64 / u64::MAX as f64) < probability
+        }
+    }
+
+    /// A response that fails each kind of check independently at `rate`, and is cut off at `cut`.
+    fn respond(kind: usize, rate: f64, cut: f64, random: &mut Random) -> Response {
+        let mut response = Response::default();
+        if random.chance(rate) {
+            response.error = Some("HTTP 500".into());
+            return response;
+        }
+        if random.chance(cut) {
+            response.finish_reason = Some("length".into());
+        }
+        let bad = random.chance(rate);
+        if kind == 2 {
+            let other = random.chance(rate);
+            response.tool_calls.push(ToolCall {
+                id: String::new(),
+                name: if other { "g" } else { "f" }.into(),
+                arguments: if bad { "{" } else { "{}" }.into(),
+            });
+        } else {
+            response.text = if bad { "{" } else { "{}" }.into();
+        }
+        response
+    }
+
+    /// How many of 1,000 comparisons return FAIL. The requests between them use every check, and
+    /// only the cut-off rate changes, by `increase`.
+    fn failures(requests: usize, rate: f64, increase: f64) -> usize {
+        let mut items: Vec<Item> = (0..requests)
+            .map(|index| {
+                let body = match index % 3 {
+                    1 => json!({"response_format": {"type": "json_object"}}),
+                    2 => {
+                        json!({"tools": [{"function": {"name": "f"}}, {"function": {"name": "g"}}]})
+                    }
+                    _ => json!({}),
+                };
+                let expect = (index % 3 == 0).then(|| "{}".to_string());
+                Item {
+                    id: index.to_string(),
+                    needs: Needs::new(&body, expect),
+                    old: Response::default(),
+                    control: Response::default(),
+                    new: Response::default(),
+                }
+            })
+            .collect();
+        (0..1000)
+            .filter(|run| {
+                let mut random = Random(*run);
+                for (index, item) in items.iter_mut().enumerate() {
+                    item.old = respond(index % 3, rate, rate, &mut random);
+                    item.control = respond(index % 3, rate, rate, &mut random);
+                    item.new = respond(index % 3, rate, rate + increase, &mut random);
+                }
+                compare(&items, 0.02).verdict == Verdict::Fail
+            })
+            .count()
+    }
+
+    /// Runs one simulation per thread and returns the FAIL count for each.
+    fn simulate(cases: &[(usize, f64)], increase: f64) -> Vec<usize> {
+        std::thread::scope(|scope| {
+            let threads: Vec<_> = cases
+                .iter()
+                .map(|&(requests, rate)| scope.spawn(move || failures(requests, rate, increase)))
+                .collect();
+            threads.into_iter().map(|t| t.join().unwrap()).collect()
+        })
+    }
+
+    #[test]
+    fn no_real_change_rarely_fails() {
+        let cases = [
+            (500, 0.0),
+            (500, 0.01),
+            (500, 0.05),
+            (500, 0.1),
+            (500, 0.2),
+            (60, 0.1),
+            (60, 0.2),
+        ];
+        let failed = simulate(&cases, 0.0);
+        println!("no change: {cases:?} -> {failed:?} of 1000 FAIL");
+        assert!(failed.iter().all(|&f| f <= 50), "{cases:?} -> {failed:?}");
+    }
+
+    #[test]
+    fn ten_point_increase_is_caught() {
+        // With 10% already failing, only about 79% are caught: 500 requests are too few.
+        let cases = [(500, 0.0), (500, 0.02), (500, 0.05)];
+        let failed = simulate(&cases, 0.1);
+        println!("10 points worse: {cases:?} -> {failed:?} of 1000 FAIL");
+        assert!(failed.iter().all(|&f| f >= 950), "{cases:?} -> {failed:?}");
+    }
+
+    #[test]
+    fn latency_ignores_failed_requests() {
+        let response = |ms, text: &str| Response {
+            total_ms: ms,
+            text: text.into(),
+            ..Response::default()
+        };
+        let items: Vec<Item> = (1..=20)
+            .map(|ms| Item {
+                id: ms.to_string(),
+                needs: Needs::default(),
+                old: response(ms, "x"),
+                control: response(ms, if ms == 20 { "x" } else { "" }),
+                new: response(ms, ""),
+            })
+            .collect();
+        let latency = compare(&items, 0.02).latency;
+        let old = latency.old.unwrap();
+        assert_eq!((old.median_ms, old.p95_ms), (10, 19));
+        assert_eq!(latency.control.unwrap().median_ms, 20);
+        assert!(latency.new.is_none());
+    }
+}

@@ -1,4 +1,5 @@
 //! A fake chat-completions server on raw sockets, so tests control every byte.
+#![allow(dead_code)] // Each test file uses a different part.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};

@@ -66,44 +66,45 @@ Each check gives pass, fail or not applicable for each response.
 | `same_tool_choice` | The set of tools called differs from `old-1` | Requests that offer tools |
 | `expected_answer` | The trimmed response differs from `expect` | Requests with `expect` |
 
-- [ ] A response that did not complete also fails `valid_json`, `same_tool_choice` and `expected_answer` where they apply, so an outage cannot hide a regression.
-- [ ] Tool calls are only inspected, **never executed**.
-- [ ] Report how often free text differs from `old-1`, with the same figure for the control. This never affects the verdict: different wording is not necessarily worse.
+- [x] A response that did not complete also fails `valid_json`, `same_tool_choice` and `expected_answer` where they apply, so an outage cannot hide a regression.
+- [x] Tool calls are only inspected, **never executed**.
+- [x] Report how often free text differs from `old-1`, with the same figure for the control. This never affects the verdict: different wording is not necessarily worse.
 
 ### R4. Verdict
 For each check, compare the failure rates of `old-1` and `new` on the same requests, with a 90% confidence interval for the increase. `same_tool_choice` has no failure rate for `old-1`, so it compares `new` with the control instead.
 
 | Verdict | Rule |
 |---|---|
-| **FAIL** | The whole interval is above the allowed increase (`--margin`, default 2 percentage points) |
+| **FAIL** | The whole interval is above the allowed increase (`--margin`, default 2 percentage points), using a stricter interval when several checks apply |
 | **PASS** | The whole interval is at or below the allowed increase |
 | **INCONCLUSIVE** | Anything else |
 
-- [ ] Use a paired score interval (Tango's method), which still works when there are no failures. A simple bootstrap would report false certainty there.
-- [ ] Return INCONCLUSIVE for every check whose control run also fails against `old-1`: the old setup is not stable enough to judge. This does not apply to `same_tool_choice`, which already uses the control.
-- [ ] Overall result: FAIL if any check fails; otherwise INCONCLUSIVE if any applicable check is undecided; otherwise PASS.
-- [ ] Refuse to compare recordings made from different request files.
-- [ ] Show the sample size. With no failures on either side, a PASS needs about 135 applicable requests at a 2-point margin, or about 270 at 1 point.
+- [x] Share the 5% chance of a false FAIL between the checks that apply. Added in M2: without this, a setup where 10% of responses already failed got a false FAIL in 5.9% of simulated comparisons, above the 5% limit in R7.
+- [x] Use a paired score interval (Tango's method), which still works when there are no failures. A simple bootstrap would report false certainty there.
+- [x] Return INCONCLUSIVE for every check whose control run also fails against `old-1`: the old setup is not stable enough to judge. This does not apply to `same_tool_choice`, which already uses the control.
+- [x] Overall result: FAIL if any check fails; otherwise INCONCLUSIVE if any applicable check is undecided; otherwise PASS.
+- [x] Refuse to compare recordings made from different request files.
+- [x] Show the sample size. With no failures on either side, a PASS needs about 135 applicable requests at a 2-point margin, or about 270 at 1 point.
 
 ### R5. Output
-- [ ] Terminal summary: overall verdict, then each check's old rate, new rate, interval, sample size and verdict.
-- [ ] Up to five newly failing requests per check, showing the old and new responses side by side.
-- [ ] Median and p95 latency for each recording, marked as information only.
-- [ ] `--json` for machine-readable output.
-- [ ] Exit codes for CI: `0` PASS, `1` FAIL, `2` INCONCLUSIVE, `3` usage or file error.
+- [x] Terminal summary: overall verdict, then each check's old rate, new rate, interval, sample size and verdict.
+- [x] Up to five newly failing requests per check, showing the old and new responses side by side.
+- [x] Median and p95 latency for each recording, marked as information only.
+- [x] `--json` for machine-readable output.
+- [x] Exit codes for CI: `0` PASS, `1` FAIL, `2` INCONCLUSIVE, `3` usage or file error.
 
 ### R6. Safety and privacy
 - [x] Read the API key from an environment variable only. Never print or save it.
 - [x] Send data only to the given URL. No telemetry.
 - [x] Warn in the README that recordings contain real prompts and responses and must not be committed.
-- [ ] Treat model output as untrusted: strip terminal control characters before printing it.
+- [x] Treat model output as untrusted: strip terminal control characters before printing it.
 
 ### R7. Quality
 - [ ] Runs on Linux and Windows. CI runs `cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test`.
 - [x] No GPU needed for tests: use a small fake server that can inject bad JSON, wrong tools, errors, delays and split streaming chunks.
-- [ ] Check the interval code against published or independently computed values.
-- [ ] Simulate 1,000 comparisons with no real change: at most 5% may return FAIL overall.
-- [ ] Simulate a 10-point increase in failures over 500 requests: at least 95% must return FAIL.
+- [x] Check the interval code against published or independently computed values.
+- [x] Simulate 1,000 comparisons with no real change: at most 5% may return FAIL overall.
+- [x] Simulate a 10-point increase in failures over 500 requests: at least 95% must return FAIL. Met when up to 5% of responses already fail; at 10% already failing, about 79% are caught.
 
 ## Demo that proves it works
 

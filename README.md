@@ -2,7 +2,7 @@
 
 Answers one question for teams hosting their own LLMs: **after I change my serving setup, will my own requests still get equally good responses?**
 
-**Status:** `gate record` works. `gate compare`, which gives the verdict, is next. See [PROJECT.md](PROJECT.md).
+**Status:** `gate record` and `gate compare` work, but have only been tested against a fake server so far. See [PROJECT.md](PROJECT.md).
 
 > **Recordings contain your real prompts and responses. Do not commit or share them.** This repository ignores `*.jsonl` for that reason.
 
@@ -24,6 +24,28 @@ The request file has one JSON object per line:
 - `id` is unique and `body` is an OpenAI chat-completions request, sent exactly as written.
 - `expect` (optional) is the exact correct answer.
 - `at_ms` (optional) is when to send, in milliseconds. It is used only if every request has it.
+
+## Compare
+
+Record the old setup twice, so normal variation can be measured. Then switch to the new setup and record once.
+
+```bash
+./target/release/gate compare --old old-1.jsonl --control old-2.jsonl --new new.jsonl
+```
+
+| Verdict | Exit code | Meaning |
+|---|---|---|
+| PASS | 0 | Any increase in failures is within `--margin` (default 2 percentage points) |
+| FAIL | 1 | At least one check got worse by more than the margin |
+| INCONCLUSIVE | 2 | Too few requests, or the old setup is too unstable to judge |
+
+It checks that responses complete, are not cut off, contain valid JSON and tool calls, pick the same tools as before, and match `expect`. Tool calls are never executed. `--json` prints the full report, **including your responses**.
+
+What it cannot see:
+
+- **Fluent nonsense in plain chat.** Without `expect`, a JSON format or tools, only completion and length are checked. The report counts these requests.
+- **Valid but wrong tool arguments.** Only the tool names and argument schema are checked.
+- **Small regressions.** With no failures at all, a PASS needs 133 requests per check. If many responses already fail, it needs far more to be sure.
 
 ## Good to know
 
