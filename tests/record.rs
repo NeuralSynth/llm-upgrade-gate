@@ -162,7 +162,7 @@ fn saves_failures_without_retrying_or_leaking_the_key() {
         let partial = event(json!({"index": 0, "delta": {"content": "part"}}));
         match body["model"].as_str().unwrap() {
             "http-500" => respond(stream, 500, "", &format!("bad key {KEY}")),
-            "long-error" => respond(stream, 500, "", &format!("{}{KEY}", "x".repeat(1980))),
+            "long-error" => respond(stream, 500, "", &format!("{}{KEY}", "x".repeat(1990))),
             "redirect" => respond(stream, 307, &target, ""),
             "bad-json" => respond(stream, 200, "", "{oops"),
             "no-choices" => respond(stream, 200, "", "{}"),
