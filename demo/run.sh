@@ -6,6 +6,8 @@ cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1 # Stops Git Bash rewriting container paths.
 
 IMAGE=vllm/vllm-openai:v0.35.0-x86_64-zstd
+# Docker volume or folder for the downloaded models, such as MODELS=D:/Models/gate-demo.
+MODELS=${MODELS:-gate-demo-models}
 MODEL=Qwen/Qwen2.5-1.5B-Instruct
 REVISION=989aa7980e4cf806f80c7fef2b1adb7bc71aa306
 QUANTIZED=Qwen/Qwen2.5-1.5B-Instruct-AWQ
@@ -18,7 +20,7 @@ trap 'docker rm -f gate-demo >/dev/null 2>&1 || true' EXIT
 serve() { # model, revision, tool parser
   docker rm -f gate-demo >/dev/null 2>&1 || true
   docker run -d --name gate-demo --gpus all --ipc=host -p 127.0.0.1:8000:8000 \
-    -v gate-demo-models:/root/.cache/huggingface "$IMAGE" \
+    -v "$MODELS":/root/.cache/huggingface "$IMAGE" \
     --model "$1" --revision "$2" --served-model-name demo \
     --enable-auto-tool-choice --tool-call-parser "$3" \
     --max-model-len 2048 --gpu-memory-utilization 0.8 >/dev/null
