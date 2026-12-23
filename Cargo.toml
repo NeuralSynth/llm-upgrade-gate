@@ -1,0 +1,16 @@
+[package]
+name = "gate"
+version = "0.1.0"
+edition = "2024"
+description = "Checks whether a change to your LLM serving setup made responses worse"
+license = "Apache-2.0"
+# "gate" is a working name and is already taken on crates.io.
+publish = false
+
+[dependencies]
+clap = { version = "4.6", features = ["derive"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.11"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }

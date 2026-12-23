@@ -1,0 +1,158 @@
+# LLM Upgrade Gate
+
+A Rust command-line tool that answers one question for teams hosting their own LLMs:
+
+> **I am about to change my serving setup. Will my own requests still get equally good responses?**
+
+A "change" is a new engine version, quantization, chat template, tool parser or serving flag.
+
+`gate` is a working name. Check crates.io before publishing.
+
+## Why it should exist
+
+- Serving upgrades can break output without raising an error. Examples: [vLLM #61100](https://github.com/vllm-project/vllm/issues/61100) (incoherent text after an upgrade) and [vLLM #42801](https://github.com/vllm-project/vllm/issues/42801) (MMLU fell from 0.99 to 0.91 between versions).
+- LLM output varies between runs, so a plain diff raises false alarms. The tool must separate normal variation from real damage.
+
+| Existing tool | What it covers | What it leaves open |
+|---|---|---|
+| [inference-doctor](https://github.com/dundysm/inference-doctor) | Speed, with pass/fail/inconclusive verdicts | Whether the responses are still right |
+| [slogate](https://github.com/dlinlabs/slogate) | Speed, plus four fixed prompts | Your own requests |
+| [K2-Vendor-Verifier](https://github.com/MoonshotAI/K2-Vendor-Verifier) | Tool-call accuracy | Statistical verdict, other checks |
+| [AIPerf](https://github.com/ai-dynamo/aiperf) | Load testing, trace replay, benchmark accuracy | Old-vs-new verdict on your own responses |
+
+**Focus: response correctness.** Speed verdicts are already covered by inference-doctor, so v1 only reports speed.
+
+## How it is used
+
+```bash
+# 1. Record the old setup twice. The second run measures normal variation.
+gate record --url http://localhost:8000 --requests traffic.jsonl --out old-1.jsonl
+gate record --url http://localhost:8000 --requests traffic.jsonl --out old-2.jsonl
+
+# 2. Switch to the new setup and record once.
+gate record --url http://localhost:8000 --requests traffic.jsonl --out new.jsonl
+
+# 3. Compare. No server is needed.
+gate compare --old old-1.jsonl --control old-2.jsonl --new new.jsonl
+```
+
+Recording and comparing are separate so that old and new never need to run at the same time. One GPU is enough.
+
+## Version 1 requirements
+
+### R1. Input
+- [x] Read JSONL, one request per line: `id` (unique), `body` (an OpenAI chat-completions request), and optional `at_ms` (send time) and `expect` (the exact correct answer).
+- [x] Check the whole file before sending anything. Report bad lines and duplicate IDs by line number.
+
+### R2. Record
+- [x] Send requests to any OpenAI-compatible `/v1/chat/completions` endpoint.
+- [x] Use `at_ms` for timing when every request has it; otherwise send as fast as the concurrency limit allows.
+- [x] Limit concurrency (`--concurrency`, default 8) and time out each request (`--timeout`, default 120 s).
+- [x] Support streaming and non-streaming requests, joining streamed text and tool-call fragments correctly.
+- [x] Save the response text, tool calls, finish reason, HTTP status or error, time to first token (streaming only) and total time.
+- [x] Save failures as results. Never retry silently, because that hides the problem being measured.
+- [x] Refuse to overwrite an existing output file.
+- [x] Store a hash of the request file and an optional `--label` in the output.
+
+### R3. Checks
+Each check gives pass, fail or not applicable for each response.
+
+| Check | Fails when | Applies to |
+|---|---|---|
+| `completed` | HTTP error, timeout, or no text and no tool call | Every request |
+| `not_truncated` | Finish reason is `length` | Completed responses |
+| `valid_json` | The response does not parse, or breaks the supplied schema | Requests that ask for JSON |
+| `valid_tool_call` | Unknown tool, arguments that do not parse, or arguments that break the tool's schema | Responses with tool calls |
+| `same_tool_choice` | The set of tools called differs from `old-1` | Requests that offer tools |
+| `expected_answer` | The trimmed response differs from `expect` | Requests with `expect` |
+
+- [ ] A response that did not complete also fails `valid_json`, `same_tool_choice` and `expected_answer` where they apply, so an outage cannot hide a regression.
+- [ ] Tool calls are only inspected, **never executed**.
+- [ ] Report how often free text differs from `old-1`, with the same figure for the control. This never affects the verdict: different wording is not necessarily worse.
+
+### R4. Verdict
+For each check, compare the failure rates of `old-1` and `new` on the same requests, with a 90% confidence interval for the increase. `same_tool_choice` has no failure rate for `old-1`, so it compares `new` with the control instead.
+
+| Verdict | Rule |
+|---|---|
+| **FAIL** | The whole interval is above the allowed increase (`--margin`, default 2 percentage points) |
+| **PASS** | The whole interval is at or below the allowed increase |
+| **INCONCLUSIVE** | Anything else |
+
+- [ ] Use a paired score interval (Tango's method), which still works when there are no failures. A simple bootstrap would report false certainty there.
+- [ ] Return INCONCLUSIVE for every check whose control run also fails against `old-1`: the old setup is not stable enough to judge. This does not apply to `same_tool_choice`, which already uses the control.
+- [ ] Overall result: FAIL if any check fails; otherwise INCONCLUSIVE if any applicable check is undecided; otherwise PASS.
+- [ ] Refuse to compare recordings made from different request files.
+- [ ] Show the sample size. With no failures on either side, a PASS needs about 135 applicable requests at a 2-point margin, or about 270 at 1 point.
+
+### R5. Output
+- [ ] Terminal summary: overall verdict, then each check's old rate, new rate, interval, sample size and verdict.
+- [ ] Up to five newly failing requests per check, showing the old and new responses side by side.
+- [ ] Median and p95 latency for each recording, marked as information only.
+- [ ] `--json` for machine-readable output.
+- [ ] Exit codes for CI: `0` PASS, `1` FAIL, `2` INCONCLUSIVE, `3` usage or file error.
+
+### R6. Safety and privacy
+- [x] Read the API key from an environment variable only. Never print or save it.
+- [x] Send data only to the given URL. No telemetry.
+- [x] Warn in the README that recordings contain real prompts and responses and must not be committed.
+- [ ] Treat model output as untrusted: strip terminal control characters before printing it.
+
+### R7. Quality
+- [ ] Runs on Linux and Windows. CI runs `cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test`.
+- [x] No GPU needed for tests: use a small fake server that can inject bad JSON, wrong tools, errors, delays and split streaming chunks.
+- [ ] Check the interval code against published or independently computed values.
+- [ ] Simulate 1,000 comparisons with no real change: at most 5% may return FAIL overall.
+- [ ] Simulate a 10-point increase in failures over 500 requests: at least 95% must return FAIL.
+
+## Demo that proves it works
+
+The two vLLM bugs above need a 70B model and an eight-GPU server, so they will not run on a 6 GB laptop GPU. Use a small tool-calling model (about 0.5B to 1.5B) in vLLM through Docker or WSL2 instead:
+
+1. **No change:** same setup on both sides. Expected: not FAIL.
+2. **Broken setup:** switch to the wrong tool parser or a faulty chat template. Expected: FAIL on a tool check.
+3. **Real change:** compare two vLLM versions or quantizations. Publish whatever it shows.
+
+- [ ] Publish the request file, recordings, exact commands and versions for all three, using synthetic or openly licensed requests.
+- [ ] Stretch goal: rent a GPU and reproduce a public vLLM regression.
+
+## Build order
+
+| Milestone | Delivers | Done when |
+|---|---|---|
+| **M1. Record** | R1, R2, R6, fake server | Recordings match what the fake server sent, including streamed tool calls |
+| **M2. Compare** | R3, R4, R5 | Both simulation targets in R7 are met |
+| **M3. Prove** | Demo, README, CI, first release | Someone else can repeat the demo from the README |
+| **M4. Find the cause** | See below | Starts only after M3 |
+
+**M4** is the main differentiator. Given recordings where one thing changed at a time (engine version, quantization, chat template or tool parser), report which change brought in the failures. Write its requirements after M3, using what the demo teaches.
+
+## Not in version 1
+
+- Finding the fastest settings (rigtune and others do this)
+- Speed verdicts (use inference-doctor)
+- Using another LLM to judge answers
+- Starting or managing model servers
+- Capturing live traffic, a proxy, a dashboard or a hosted service
+- APIs other than OpenAI chat completions
+
+## Suggested crates
+
+`tokio`, `reqwest`, `serde`, `serde_json`, `clap`, `jsonschema`. Write the interval calculation by hand: it is small, and it is the part worth explaining in an interview.
+
+## Startup check
+
+Treat this as an open-source project until there is evidence of demand. After M3, ask 10 teams that run vLLM:
+
+> What broke in your last upgrade, and how did you find out?
+
+- [ ] **Three or more painful stories:** ask whether they would run this on their next upgrade.
+- [ ] **Fewer than three:** keep it as a portfolio project.
+
+The main risk is that vLLM, AIPerf or inference-doctor adds response checks.
+
+## Open decisions
+
+- [ ] Final name
+- [ ] License (Apache-2.0 is suggested, matching inference-doctor)
+- [ ] Demo model and request set

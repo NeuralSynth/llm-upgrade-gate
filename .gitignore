@@ -1,0 +1,5 @@
+/target
+.idea/
+
+# Requests and recordings contain real prompts and responses.
+*.jsonl
