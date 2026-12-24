@@ -2,9 +2,13 @@
 
 Answers one question for teams hosting their own LLMs: **after I change my serving setup, will my own requests still get equally good responses?**
 
-**Status:** `gate record` and `gate compare` work, but have only been tested against a fake server so far. See [PROJECT.md](PROJECT.md).
+**Status:** `gate record` and `gate compare` work and have been tried on one real vLLM server. Not released yet. See [PROJECT.md](PROJECT.md).
 
 > **Recordings contain your real prompts and responses. Do not commit or share them.** This repository ignores `*.jsonl` for that reason.
+
+## Does it work?
+
+A [demo on vLLM](demo/README.md) with a small model gave PASS when nothing changed and FAIL with the wrong tool parser. That parser raised no errors, yet lost every tool call and half the JSON answers. The recordings are included, so you can check the verdicts without a GPU.
 
 ## Record
 
@@ -37,7 +41,7 @@ Record the old setup twice, so normal variation can be measured. Then switch to 
 |---|---|---|
 | PASS | 0 | Any increase in failures is within `--margin` (default 2 percentage points) |
 | FAIL | 1 | At least one check got worse by more than the margin |
-| INCONCLUSIVE | 2 | Too few requests, or the old setup is too unstable to judge |
+| INCONCLUSIVE | 2 | Too few requests, or the old setup is too unstable or too broken to judge |
 
 It checks that responses complete, are not cut off, contain valid JSON and tool calls, pick the same tools as before, and match `expect`. Tool calls are never executed. `--json` prints the full report, **including your responses**.
 

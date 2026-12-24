@@ -84,8 +84,8 @@ pub struct Check<'a> {
     /// Which recording `new` is measured against.
     pub baseline: &'static str,
     pub verdict: Verdict,
-    /// The old setup failed this check against itself.
-    pub unstable: bool,
+    /// Why the old setup's own runs rule out a verdict, if they do.
+    pub cannot_judge: Option<&'static str>,
     /// Requests where the check applies on both sides.
     pub requests: usize,
     pub baseline_rate: f64,
@@ -292,6 +292,14 @@ impl Pairs {
         self.worse.len() + self.before - self.after
     }
 
+    /// Whether either run is clearly worse than the other.
+    fn differs(&self, margin: f64) -> bool {
+        let (worse, better) = (self.worse.len(), self.better());
+        [(worse, better), (better, worse)]
+            .iter()
+            .any(|&(b, c)| interval::verdict(b, c, self.n, margin, 1) == Verdict::Fail)
+    }
+
     fn verdict(&self, margin: f64, checks: usize) -> Verdict {
         interval::verdict(self.worse.len(), self.better(), self.n, margin, checks)
     }
@@ -320,7 +328,13 @@ fn judge<'a>(
 ) -> Check<'a> {
     let uses_control = baseline(check) == CONTROL;
     let noise = Pairs::count(outcomes, check, OLD, CONTROL);
-    let unstable = !uses_control && noise.n > 0 && noise.verdict(margin, 1) == Verdict::Fail;
+    let cannot_judge = if pairs.before == pairs.n {
+        Some("the old setup failed every time, so nothing could get worse")
+    } else if !uses_control && noise.n > 0 && noise.differs(margin) {
+        Some("the two old runs differ too much, so the old setup is too unstable to judge")
+    } else {
+        None
+    };
     let interval = interval::increase(pairs.worse.len(), pairs.better(), pairs.n, interval::Z);
     let examples = pairs.worse.iter().take(MAX_EXAMPLES).map(|&index| Example {
         id: &items[index].id,
@@ -334,12 +348,12 @@ fn judge<'a>(
     Check {
         name: NAMES[check],
         baseline: if uses_control { "control" } else { "old" },
-        verdict: if unstable {
+        verdict: if cannot_judge.is_some() {
             Verdict::Inconclusive
         } else {
             pairs.verdict(margin, applicable)
         },
-        unstable,
+        cannot_judge,
         requests: pairs.n,
         baseline_rate: pairs.before as f64 / pairs.n as f64,
         new_rate: pairs.after as f64 / pairs.n as f64,

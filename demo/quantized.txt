@@ -1,0 +1,38 @@
+INCONCLUSIVE  (650 requests, up to 2 points more failures allowed)
+
+failure rate          old     new   increase (90% interval) requests  verdict
+completed            0.0%    0.0%   +0.0 (-0.4 to +0.4)          650  PASS
+not_truncated        0.0%    0.0%   +0.0 (-0.4 to +0.4)          650  PASS
+valid_json           0.0%    0.0%   +0.0 (-1.3 to +1.3)          200  PASS
+valid_tool_call      0.0%    0.0%   +0.0 (-1.7 to +1.7)          160  PASS
+same_tool_choice*    0.0%    0.0%   +0.0 (-1.3 to +1.3)          200  PASS
+expected_answer      0.0%    3.0%   +3.0 (+1.6 to +5.7)          200  INCONCLUSIVE
+
+* "old" is the control run here: how often it picked different tools from the first run.
+50 of 650 requests had no content check: no expected answer, JSON format or tools.
+
+For information only, not part of the verdict:
+  Free text differs from old: control 30.3% of 290, new 33.1% of 290
+  Latency, median / p95: old 798 / 1107 ms, control 816 / 1052 ms, new 903 / 1214 ms
+
+expected_answer: 6 newly failing, showing 5
+
+  answer-404: expected "115"
+    old                                              | new
+    115                                              | 110
+
+  answer-443: expected "119"
+    old                                              | new
+    119                                              | 120
+
+  answer-475: expected "119"
+    old                                              | new
+    119                                              | 129
+
+  answer-476: expected "207"
+    old                                              | new
+    207                                              | 201
+
+  answer-532: expected "115"
+    old                                              | new
+    115                                              | 110

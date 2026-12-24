@@ -49,8 +49,8 @@ struct Message {
 
 #[derive(Deserialize)]
 struct ToolCallPart {
-    /// Only streamed parts have one.
-    index: Option<usize>,
+    /// Meaningful only when streamed: SGLang puts other numbers here in whole replies.
+    index: Option<i64>,
     id: Option<String>,
     function: Option<FunctionPart>,
 }
@@ -63,7 +63,7 @@ struct FunctionPart {
 
 impl Response {
     pub fn read_plain(&mut self, body: &[u8]) -> Result<(), String> {
-        if self.add(body)? {
+        if self.add(body, false)? {
             Ok(())
         } else {
             Err(format!("response has no choices: {}", as_text(body)))
@@ -71,7 +71,7 @@ impl Response {
     }
 
     /// Adds one reply or chunk. Returns whether it held a choice.
-    fn add(&mut self, json: &[u8]) -> Result<bool, String> {
+    fn add(&mut self, json: &[u8], streamed: bool) -> Result<bool, String> {
         let reply: Reply = serde_json::from_slice(json)
             .map_err(|e| format!("unexpected response ({e}): {}", as_text(json)))?;
         if let Some(error) = reply.error {
@@ -83,7 +83,12 @@ impl Response {
         if let Some(message) = choice.message {
             self.text += &message.content.unwrap_or_default();
             for (position, part) in message.tool_calls.into_iter().flatten().enumerate() {
-                self.add_tool_call(part.index.unwrap_or(position), part)?;
+                let index = match part.index {
+                    Some(index) if streamed => usize::try_from(index)
+                        .map_err(|_| format!("bad tool call index {index}"))?,
+                    _ => position,
+                };
+                self.add_tool_call(index, part)?;
             }
         }
         if choice.finish_reason.is_some() {
@@ -105,7 +110,10 @@ impl Response {
             call.id = id;
         }
         if let Some(function) = part.function {
-            call.name += &function.name.unwrap_or_default();
+            // Some servers repeat the whole name in every chunk.
+            if call.name.is_empty() {
+                call.name = function.name.unwrap_or_default();
+            }
             call.arguments += &function.arguments.unwrap_or_default();
         }
         Ok(())
@@ -161,7 +169,7 @@ impl StreamReader {
             if data == b"[DONE]" {
                 self.done = true;
             } else {
-                into.add(&data)?;
+                into.add(&data, true)?;
                 self.has_token |= has_token(&data);
             }
         }
@@ -219,6 +227,42 @@ mod tests {
             let call = &response.tool_calls[0];
             assert_eq!((&*call.id, &*call.name, &*call.arguments), ("a", "f", "{}"));
         }
+    }
+
+    /// SGLang numbers these by the tool's place in the request, or sends -1.
+    #[test]
+    fn plain_tool_calls_ignore_the_servers_index() {
+        for (first, second) in [("-1", "-1"), ("1", "1"), ("3", "0"), ("null", "null")] {
+            let call = |index, id| {
+                format!(
+                    r#"{{"index":{index},"id":"{id}","function":{{"name":"f","arguments":"{{}}"}}}}"#
+                )
+            };
+            let calls = [call(first, "a"), call(second, "b")].join(",");
+            let body = format!(r#"{{"choices":[{{"message":{{"tool_calls":[{calls}]}}}}]}}"#);
+            let mut response = Response::default();
+            response.read_plain(body.as_bytes()).unwrap();
+            let got: Vec<_> = response
+                .tool_calls
+                .iter()
+                .map(|c| (&*c.id, &*c.arguments))
+                .collect();
+            assert_eq!(got, [("a", "{}"), ("b", "{}")], "{first} {second}");
+        }
+    }
+
+    /// vLLM before 0.9 repeats the name in every chunk when the tool is forced.
+    #[test]
+    fn repeated_tool_name_is_saved_once() {
+        let mut response = Response::default();
+        for part in ["{", "}"] {
+            let chunk = format!(
+                r#"{{"choices":[{{"delta":{{"tool_calls":[{{"index":0,"function":{{"name":"f","arguments":"{part}"}}}}]}}}}]}}"#
+            );
+            response.add(chunk.as_bytes(), true).unwrap();
+        }
+        let call = &response.tool_calls[0];
+        assert_eq!((&*call.name, &*call.arguments), ("f", "{}"));
     }
 
     #[test]

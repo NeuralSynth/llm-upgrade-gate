@@ -82,6 +82,7 @@ For each check, compare the failure rates of `old-1` and `new` on the same reque
 - [x] Share the 5% chance of a false FAIL between the checks that apply. Added in M2: without this, a setup where 10% of responses already failed got a false FAIL in 5.9% of simulated comparisons, above the 5% limit in R7.
 - [x] Use a paired score interval (Tango's method), which still works when there are no failures. A simple bootstrap would report false certainty there.
 - [x] Return INCONCLUSIVE for every check whose control run also fails against `old-1`: the old setup is not stable enough to judge. This does not apply to `same_tool_choice`, which already uses the control.
+- [x] Also return INCONCLUSIVE when the control run is clearly *better* than `old-1`, or when the old setup failed a check every time. Added after review: otherwise a bad old run could excuse a bad new one.
 - [x] Overall result: FAIL if any check fails; otherwise INCONCLUSIVE if any applicable check is undecided; otherwise PASS.
 - [x] Refuse to compare recordings made from different request files.
 - [x] Show the sample size. With no failures on either side, a PASS needs about 135 applicable requests at a 2-point margin, or about 270 at 1 point.
@@ -110,11 +111,11 @@ For each check, compare the failure rates of `old-1` and `new` on the same reque
 
 The two vLLM bugs above need a 70B model and an eight-GPU server, so they will not run on a 6 GB laptop GPU. Use a small tool-calling model (about 0.5B to 1.5B) in vLLM through Docker or WSL2 instead:
 
-1. **No change:** same setup on both sides. Expected: not FAIL.
-2. **Broken setup:** switch to the wrong tool parser or a faulty chat template. Expected: FAIL on a tool check.
-3. **Real change:** compare two vLLM versions or quantizations. Publish whatever it shows.
+1. **No change:** same setup on both sides. Expected: not FAIL. **Result: PASS.**
+2. **Broken setup:** switch to the wrong tool parser or a faulty chat template. Expected: FAIL on a tool check. **Result: FAIL.**
+3. **Real change:** compare two vLLM versions or quantizations. Publish whatever it shows. **Result: INCONCLUSIVE** for a quantized model.
 
-- [ ] Publish the request file, recordings, exact commands and versions for all three, using synthetic or openly licensed requests.
+- [ ] Publish the request file, recordings, exact commands and versions for all three, using synthetic or openly licensed requests. Ready in [demo](demo/README.md), waiting for the repository to go public.
 - [ ] Stretch goal: rent a GPU and reproduce a public vLLM regression.
 
 ## Build order
@@ -155,5 +156,5 @@ The main risk is that vLLM, AIPerf or inference-doctor adds response checks.
 ## Open decisions
 
 - [ ] Final name
-- [ ] License (Apache-2.0 is suggested, matching inference-doctor)
-- [ ] Demo model and request set
+- [x] License: Apache-2.0
+- [x] Demo model and request set: Qwen2.5-1.5B-Instruct with 650 synthetic requests

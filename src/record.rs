@@ -209,14 +209,26 @@ impl Sender {
             .await
             .unwrap_or_else(|_| Err(format!("timed out after {} s", self.timeout.as_secs())));
         response.total_ms = millis(start.elapsed());
-        response.error = result.err().map(|mut error| {
-            // Servers may quote the key back. Remove it before shortening, which could split it.
-            if let Some(key) = &self.key {
-                error = error.replace(key, "[redacted]");
-            }
-            error.chars().take(2000).collect()
-        });
+        response.error = result.err();
+        self.remove_key(&mut response);
+        // Shortened last, because a cut through the key would hide it from the line above.
+        response.error = response.error.map(|e| e.chars().take(2000).collect());
         response
+    }
+
+    /// Servers may quote the key back.
+    fn remove_key(&self, response: &mut Response) {
+        let Some(key) = &self.key else { return };
+        let clean = |text: &mut String| *text = text.replace(key, "[redacted]");
+        response.error.iter_mut().for_each(clean);
+        // Local servers often use a word such as "token" as the key, which answers may contain.
+        if key.len() >= 12 {
+            clean(&mut response.text);
+            for call in &mut response.tool_calls {
+                clean(&mut call.name);
+                clean(&mut call.arguments);
+            }
+        }
     }
 
     async fn fetch(

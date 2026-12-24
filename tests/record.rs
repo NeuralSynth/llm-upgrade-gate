@@ -219,6 +219,19 @@ fn saves_failures_without_retrying_or_leaking_the_key() {
 }
 
 #[test]
+fn removes_a_key_echoed_in_a_successful_reply() {
+    let server = FakeServer::start(|_, stream| {
+        let echo = format!("Bearer {KEY}");
+        let reply = json!({"choices": [{"message": {"content": echo, "tool_calls":
+            [{"id": "a", "function": {"name": "f", "arguments": echo}}]}, "finish_reason": "stop"}]});
+        respond(stream, 200, "", &reply.to_string());
+    });
+    let run = record("echo", &server.url, &line("a", chat("m")), &[]);
+    assert_eq!(run.response("a")["text"], "Bearer [redacted]");
+    assert!(!fs::read_to_string(&run.out).unwrap().contains(KEY));
+}
+
+#[test]
 fn reports_every_bad_line_before_sending() {
     let server = FakeServer::start(|_, stream| respond(stream, 200, "", OK));
     let mut two_choices = chat("m");

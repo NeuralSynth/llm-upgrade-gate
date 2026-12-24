@@ -21,7 +21,7 @@ Approved 2026-12-24. Not included: `compare`, CI, the demo.
 - **Timing:** `at_ms` is relative to the earliest request. If the concurrency limit delays a send, `late_ms` says by how much.
 - **Failures:** partial text is kept next to the error. No retries, no redirects.
 - **Network:** proxy settings are ignored, so data goes only to the given URL.
-- **API key:** `GATE_API_KEY`. It is removed from saved errors, since servers can echo it.
+- **API key:** `GATE_API_KEY`. It is removed from saved errors, since servers can echo it, and from responses too if it has at least 12 characters. Shorter keys are often plain words such as "token".
 - **Exit codes:** 0 when recording finishes, even with failed requests; 3 for usage and file errors.
 
 ## For Milestone 2

@@ -18,15 +18,24 @@ gate=target/release/gate
 trap 'docker rm -f gate-demo >/dev/null 2>&1 || true' EXIT
 
 serve() { # model, revision, tool parser
-  docker rm -f gate-demo >/dev/null 2>&1 || true
-  docker run -d --name gate-demo --gpus all --ipc=host -p 127.0.0.1:8000:8000 \
-    -v "$MODELS":/root/.cache/huggingface "$IMAGE" \
-    --model "$1" --revision "$2" --served-model-name demo \
-    --enable-auto-tool-choice --tool-call-parser "$3" \
-    --max-model-len 2048 --gpu-memory-utilization 0.8 >/dev/null
+  local try
+  for try in 1 2 3; do
+    docker rm -f gate-demo >/dev/null 2>&1 || true
+    # The small batch and eager mode leave room for the cache on a 6 GB GPU.
+    docker run -d --name gate-demo --gpus all --ipc=host -p 127.0.0.1:8000:8000 \
+      -v "$MODELS":/root/.cache/huggingface "$IMAGE" \
+      --model "$1" --revision "$2" --served-model-name demo \
+      --enable-auto-tool-choice --tool-call-parser "$3" \
+      --max-model-len 2048 --max-num-seqs 8 --enforce-eager \
+      --gpu-memory-utilization 0.8 >/dev/null && break
+    # Docker on Windows sometimes cannot reach an idle laptop GPU at first.
+    [ "$try" -lt 3 ] || exit 1
+    sleep 5
+  done
   until curl -sf http://127.0.0.1:8000/health >/dev/null; do
     if [ "$(docker inspect -f '{{.State.Running}}' gate-demo)" != true ]; then
-      docker logs --tail 40 gate-demo
+      docker logs gate-demo >target/vllm.log 2>&1
+      echo "vLLM stopped. Its log is in target/vllm.log." >&2
       exit 1
     fi
     sleep 3

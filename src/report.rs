@@ -90,15 +90,15 @@ fn write_terminal(report: &Report, out: &mut String) -> std::fmt::Result {
             "* \"old\" is the control run here: how often it picked different tools from the first run."
         )?;
     }
-    for check in report.checks.iter().filter(|c| c.unstable) {
-        let name = check.name;
-        writeln!(
-            out,
-            "{name}: the control run also failed, so the old setup is too unstable to judge."
-        )?;
+    for check in &report.checks {
+        if let Some(reason) = check.cannot_judge {
+            writeln!(out, "{}: {reason}.", check.name)?;
+        }
     }
     let borderline = |c: &&crate::compare::Check| {
-        c.verdict == Verdict::Inconclusive && !c.unstable && c.interval.0 > report.margin
+        c.verdict == Verdict::Inconclusive
+            && c.cannot_judge.is_none()
+            && c.interval.0 > report.margin
     };
     for check in report.checks.iter().filter(borderline) {
         writeln!(

@@ -102,6 +102,34 @@ fn exit_code_follows_the_verdict() {
     assert!(stdout(&unstable).contains("too unstable to judge"));
 }
 
+fn fail_first(count: usize) -> impl Fn(usize, &mut Value) {
+    move |index, line| {
+        if index < count {
+            line["error"] = json!("HTTP 500");
+        }
+    }
+}
+
+#[test]
+fn does_not_pass_when_the_old_runs_cannot_be_trusted() {
+    let dir = folder("untrusted");
+    // Nothing ever worked, so nothing could get worse.
+    for name in ["old", "control", "new"] {
+        recording(&dir, name, 200, fail_first(200));
+    }
+    let output = compare(&dir, &[]);
+    assert_eq!(code(&output), 2, "{}", stdout(&output));
+    assert!(stdout(&output).contains("completed: the old setup failed every time"));
+
+    // One bad old run must not excuse the new one.
+    recording(&dir, "old", 500, fail_first(50));
+    recording(&dir, "control", 500, fail_first(0));
+    recording(&dir, "new", 500, fail_first(45));
+    let output = compare(&dir, &[]);
+    assert_eq!(code(&output), 2, "{}", stdout(&output));
+    assert!(stdout(&output).contains("too unstable to judge"));
+}
+
 #[test]
 fn says_when_nothing_checks_the_content() {
     let dir = folder("coverage");

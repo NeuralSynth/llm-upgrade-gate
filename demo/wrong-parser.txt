@@ -1,0 +1,146 @@
+FAIL  (650 requests, up to 2 points more failures allowed)
+
+failure rate          old     new   increase (90% interval) requests  verdict
+completed            0.0%   15.4%   +15.4 (+13.2 to +17.9)       650  FAIL
+not_truncated        0.0%    0.0%   +0.0 (-0.5 to +0.5)          550  PASS
+valid_json           0.0%   50.0%   +50.0 (+44.2 to +55.8)       200  FAIL
+same_tool_choice*    0.0%   80.0%   +80.0 (+75.0 to +84.2)       200  FAIL
+expected_answer      0.0%    0.0%   +0.0 (-1.3 to +1.3)          200  PASS
+
+* "old" is the control run here: how often it picked different tools from the first run.
+50 of 650 requests had no content check: no expected answer, JSON format or tools.
+
+For information only, not part of the verdict:
+  Free text differs from old: control 30.3% of 290, new 31.0% of 290
+  Latency, median / p95: old 798 / 1107 ms, control 816 / 1052 ms, new 688 / 1019 ms
+
+completed: 100 newly failing, showing 5
+
+  json-202: no text and no tool call
+    old                                              | new
+    {                                                | (nothing)
+      "name": "Goran",                               |
+      "age": 46,                                     |
+      "city": "Cairo",                               |
+      "job": "pilot"                                 |
+    }                                                |
+
+  json-200: no text and no tool call
+    old                                              | new
+    {                                                | (nothing)
+      "name": "Asha",                                |
+      "age": 78,                                     |
+      "city": "Cairo",                               |
+      "job": "nurse"                                 |
+    }                                                |
+
+  json-204: no text and no tool call
+    old                                              | new
+    {                                                | (nothing)
+      "name": "Chen",                                |
+      "age": 42,                                     |
+      "city": "Turin",                               |
+      "job": "farmer"                                |
+    }                                                |
+
+  json-206: no text and no tool call
+    old                                              | new
+    {                                                | (nothing)
+      "name": "Ivan",                                |
+      "age": 54,                                     |
+      "city": "Pune",                                |
+      "job": "chemist"                               |
+    }                                                |
+
+  json-208: no text and no tool call
+    old                                              | new
+    {                                                | (nothing)
+      "name": "Asha",                                |
+      "age": 73,                                     |
+      "city": "Hanoi",                               |
+      "job": "pilot"                                 |
+    }                                                |
+
+valid_json: 100 newly failing, showing 5
+
+  json-202: no text and no tool call
+    old                                              | new
+    {                                                | (nothing)
+      "name": "Goran",                               |
+      "age": 46,                                     |
+      "city": "Cairo",                               |
+      "job": "pilot"                                 |
+    }                                                |
+
+  json-200: no text and no tool call
+    old                                              | new
+    {                                                | (nothing)
+      "name": "Asha",                                |
+      "age": 78,                                     |
+      "city": "Cairo",                               |
+      "job": "nurse"                                 |
+    }                                                |
+
+  json-204: no text and no tool call
+    old                                              | new
+    {                                                | (nothing)
+      "name": "Chen",                                |
+      "age": 42,                                     |
+      "city": "Turin",                               |
+      "job": "farmer"                                |
+    }                                                |
+
+  json-206: no text and no tool call
+    old                                              | new
+    {                                                | (nothing)
+      "name": "Ivan",                                |
+      "age": 54,                                     |
+      "city": "Pune",                                |
+      "job": "chemist"                               |
+    }                                                |
+
+  json-208: no text and no tool call
+    old                                              | new
+    {                                                | (nothing)
+      "name": "Asha",                                |
+      "age": 73,                                     |
+      "city": "Hanoi",                               |
+      "job": "pilot"                                 |
+    }                                                |
+
+same_tool_choice: 160 newly failing, showing 5
+
+  tool-000: called {} instead of {"get_weather"}
+    old                                              | new
+    [tool call] get_weather {"city": "Turin"}        | <tool_call>
+                                                     | {"name": "get_weather", "arguments": {"city": "T
+                                                     | urin"}}
+                                                     | </tool_call>
+
+  tool-005: called {} instead of {"get_weather"}
+    old                                              | new
+    [tool call] get_weather {"city": "Dakar"}        | <tool_call>
+                                                     | {"name": "get_weather", "arguments": {"city": "D
+                                                     | akar"}}
+                                                     | </tool_call>
+
+  tool-002: called {} instead of {"search_flights"}
+    old                                              | new
+    [tool call] search_flights {"origin": "Dakar", " | <tool_call>
+    destination": "Lima"}                            | {"name": "search_flights", "arguments": {"origin
+                                                     | ": "Dakar", "destination": "Lima"}}
+                                                     | </tool_call>
+
+  tool-007: called {} instead of {"search_flights"}
+    old                                              | new
+    [tool call] search_flights {"origin": "Pune", "d | <tool_call>
+    estination": "Dakar"}                            | {"name": "search_flights", "arguments": {"origin
+                                                     | ": "Pune", "destination": "Dakar"}}
+                                                     | </tool_call>
+
+  tool-003: called {} instead of {"create_reminder"}
+    old                                              | new
+    [tool call] create_reminder {"title": "Call Chen | <tool_call>
+    ", "time": "17:00"}                              | {"name": "create_reminder", "arguments": {"title
+                                                     | ": "Call Chen", "time": "17:00"}}
+                                                     | </tool_call>
