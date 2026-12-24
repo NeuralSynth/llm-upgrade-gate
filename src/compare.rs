@@ -51,6 +51,7 @@ struct Header {
 struct Line<Body> {
     id: String,
     body: Body,
+    group: Option<String>,
     expect: Option<String>,
     expect_tools: Option<Vec<ExpectedCall>>,
     #[serde(flatten)]
@@ -60,6 +61,7 @@ struct Line<Body> {
 /// One request with its three responses.
 pub struct Item {
     pub id: String,
+    pub group: Option<String>,
     pub needs: Needs,
     pub old: Response,
     pub control: Response,
@@ -94,6 +96,8 @@ pub struct Check<'a> {
     pub cannot_judge: Option<&'static str>,
     /// Requests where the check applies on both sides.
     pub requests: usize,
+    /// How many separate requests these are worth. Lower than `requests` if some are grouped.
+    pub evidence: f64,
     pub baseline_rate: f64,
     pub new_rate: f64,
     pub interval: (f64, f64),
@@ -188,6 +192,7 @@ fn load(old: &Path, control: &Path, new: &Path) -> Result<Vec<Item>, String> {
                 new: take(&mut others[1], &line.id)?,
                 needs: Needs::new(&line.body, line.expect, line.expect_tools),
                 old: line.response,
+                group: line.group,
                 id: line.id,
             })
         })
@@ -232,7 +237,12 @@ pub fn compare(items: &[Item], margin: f64) -> Report<'_> {
         .map(|i| [&i.old, &i.control, &i.new].map(|r| i.needs.check(r, &i.old)))
         .collect();
     let pairs: Vec<(usize, Pairs)> = (0..NAMES.len())
-        .map(|check| (check, Pairs::count(&outcomes, check, baseline(check), NEW)))
+        .map(|check| {
+            (
+                check,
+                Pairs::count(items, &outcomes, check, baseline(check), NEW),
+            )
+        })
         .filter(|(_, pairs)| pairs.n > 0)
         .collect();
     let applicable = pairs.len();
@@ -276,22 +286,38 @@ struct Pairs {
     before: usize,
     after: usize,
     worse: Vec<usize>,
+    /// How many separate requests these are worth, if each group always fails as one.
+    evidence: f64,
 }
 
 impl Pairs {
-    fn count(outcomes: &[[Outcomes; 3]], check: usize, before: usize, after: usize) -> Self {
+    fn count(
+        items: &[Item],
+        outcomes: &[[Outcomes; 3]],
+        check: usize,
+        before: usize,
+        after: usize,
+    ) -> Self {
         let mut pairs = Self::default();
+        let mut alone = 0;
+        let mut groups = HashMap::<&str, usize>::new();
         for (index, runs) in outcomes.iter().enumerate() {
             let (Some(old), Some(new)) = (&runs[before][check], &runs[after][check]) else {
                 continue;
             };
             pairs.n += 1;
+            match &items[index].group {
+                Some(group) => *groups.entry(group).or_default() += 1,
+                None => alone += 1,
+            }
             pairs.before += usize::from(old.is_err());
             pairs.after += usize::from(new.is_err());
             if old.is_ok() && new.is_err() {
                 pairs.worse.push(index);
             }
         }
+        let squares = alone + groups.values().map(|size| size * size).sum::<usize>();
+        pairs.evidence = (pairs.n * pairs.n) as f64 / squares.max(1) as f64;
         pairs
     }
 
@@ -300,16 +326,28 @@ impl Pairs {
         self.worse.len() + self.before - self.after
     }
 
+    /// Newly failing, newly passing and all requests, scaled down to what they are worth.
+    fn scaled(&self) -> (f64, f64, f64) {
+        let scale = self.evidence / self.n as f64;
+        let scaled = |count: usize| count as f64 * scale;
+        (
+            scaled(self.worse.len()),
+            scaled(self.better()),
+            self.evidence,
+        )
+    }
+
     /// Whether either run is clearly worse than the other.
     fn differs(&self, margin: f64) -> bool {
-        let (worse, better) = (self.worse.len(), self.better());
+        let (worse, better, n) = self.scaled();
         [(worse, better), (better, worse)]
             .iter()
-            .any(|&(b, c)| interval::verdict(b, c, self.n, margin, 1) == Verdict::Fail)
+            .any(|&(b, c)| interval::verdict(b, c, n, margin, 1) == Verdict::Fail)
     }
 
     fn verdict(&self, margin: f64, checks: usize) -> Verdict {
-        interval::verdict(self.worse.len(), self.better(), self.n, margin, checks)
+        let (worse, better, n) = self.scaled();
+        interval::verdict(worse, better, n, margin, checks)
     }
 }
 
@@ -335,7 +373,7 @@ fn judge<'a>(
     applicable: usize,
 ) -> Check<'a> {
     let uses_control = baseline(check) == CONTROL;
-    let noise = Pairs::count(outcomes, check, OLD, CONTROL);
+    let noise = Pairs::count(items, outcomes, check, OLD, CONTROL);
     let cannot_judge = if pairs.before == pairs.n {
         Some("the old setup failed every time, so nothing could get worse")
     } else if !uses_control && noise.n > 0 && noise.differs(margin) {
@@ -343,7 +381,8 @@ fn judge<'a>(
     } else {
         None
     };
-    let interval = interval::increase(pairs.worse.len(), pairs.better(), pairs.n, interval::Z);
+    let (worse, better, n) = pairs.scaled();
+    let interval = interval::increase(worse, better, n, interval::Z);
     let examples = pairs.worse.iter().take(MAX_EXAMPLES).map(|&index| Example {
         id: &items[index].id,
         reason: match &outcomes[index][NEW][check] {
@@ -363,6 +402,7 @@ fn judge<'a>(
         },
         cannot_judge,
         requests: pairs.n,
+        evidence: pairs.evidence,
         baseline_rate: pairs.before as f64 / pairs.n as f64,
         new_rate: pairs.after as f64 / pairs.n as f64,
         interval,
@@ -455,6 +495,10 @@ mod tests {
         all_rise: bool,
         /// How many neighbouring requests share one outcome. 1 means failures are independent.
         group: usize,
+        /// How many requests at the start are not in a group.
+        alone: usize,
+        /// Whether the groups are marked with `group`.
+        marked: bool,
         /// Kinds of request, in turn: 0 has an exact answer, 1 asks for JSON, 2 offers tools.
         /// Empty means only cut-offs can fail, so nothing else holds back a wrong PASS.
         kinds: &'static [usize],
@@ -468,6 +512,8 @@ mod tests {
                 increase: 0.0,
                 all_rise: false,
                 group: 1,
+                alone: 0,
+                marked: false,
                 kinds: &[0, 1, 2],
             }
         }
@@ -480,6 +526,8 @@ mod tests {
             rate,
             increase,
             group,
+            alone,
+            marked,
             kinds,
             ..
         } = case;
@@ -488,20 +536,26 @@ mod tests {
         let new_other = other + if case.all_rise { increase } else { 0.0 };
         let kind = |index: usize| {
             let kinds = if mixed { kinds } else { &[0] };
-            kinds[index / group % kinds.len()]
+            kinds[index % kinds.len()]
+        };
+        let group_of = |index: usize| {
+            let grouped = index.saturating_sub(alone);
+            index.min(alone) + grouped / group
         };
         let mut items: Vec<Item> = (0..requests)
             .map(|index| {
-                let body = match kind(index) {
+                let kind = kind(group_of(index));
+                let body = match kind {
                     1 => json!({"response_format": {"type": "json_object"}}),
                     2 => {
                         json!({"tools": [{"function": {"name": "f"}}, {"function": {"name": "g"}}]})
                     }
                     _ => json!({}),
                 };
-                let expect = (kind(index) == 0 && mixed).then(|| "{}".to_string());
+                let expect = (kind == 0 && mixed).then(|| "{}".to_string());
                 Item {
                     id: index.to_string(),
+                    group: (marked && index >= alone).then(|| group_of(index).to_string()),
                     needs: Needs::new(&body, expect, None),
                     old: Response::default(),
                     control: Response::default(),
@@ -512,8 +566,10 @@ mod tests {
         (0..1000)
             .filter(|run| {
                 let mut random = Random(*run);
-                for (index, items) in items.chunks_mut(group).enumerate() {
-                    let kind = kind(index * group);
+                let (single, grouped) = items.split_at_mut(alone);
+                let groups = single.chunks_mut(1).chain(grouped.chunks_mut(group));
+                for (index, items) in groups.enumerate() {
+                    let kind = kind(index);
                     let old = respond(kind, other, rate, &mut random);
                     let control = respond(kind, other, rate, &mut random);
                     let new = respond(kind, new_other, rate + increase, &mut random);
@@ -621,15 +677,54 @@ mod tests {
         }
     }
 
-    /// Prints the figures in BENCHMARKS.md. These break the 5% limits, which is a known limit of
-    /// the method: it treats every request as separate evidence.
+    #[test]
+    fn marked_groups_keep_the_limits() {
+        // A PASS needs evidence worth 133 requests, so it is possible only in the first and fourth.
+        for (requests, group, alone) in [
+            (1000, 5, 0),
+            (500, 10, 0),
+            (500, 25, 0),
+            (500, 5, 250),
+            (500, 20, 300),
+        ] {
+            let same = Case {
+                group,
+                alone,
+                marked: true,
+                ..Case::default()
+            };
+            let worse = Case {
+                increase: 0.025,
+                kinds: &[],
+                ..same
+            };
+            for (name, verdict, base) in [
+                ("no change", Verdict::Fail, same),
+                ("2.5 points worse", Verdict::Pass, worse),
+            ] {
+                let cases = [0.0, 0.05, 0.1].map(|rate| (requests, rate));
+                let wrong = simulate(verdict, &cases, base);
+                println!(
+                    "{alone} alone, then groups of {group}, {name}: {wrong:?} of 1000 {verdict:?}"
+                );
+                assert!(wrong.iter().all(|&w| w <= 50), "{group} {alone}: {wrong:?}");
+            }
+        }
+    }
+
+    /// Prints the figures in BENCHMARKS.md. Unmarked groups break the 5% limits, because every
+    /// request then counts as separate evidence.
     #[test]
     #[ignore = "measures a known limit, so there is nothing to pass"]
     fn grouped_failures() {
-        let cases = [(500, 0.0), (500, 0.01), (500, 0.05), (500, 0.1)];
-        for group in [1, 5, 10, 25] {
+        let cases = [(500, 0.0), (500, 0.05), (1000, 0.05), (2000, 0.05)];
+        for (group, marked) in [1, 5, 10, 25]
+            .into_iter()
+            .flat_map(|g| [(g, false), (g, true)])
+        {
             let same = Case {
                 group,
+                marked,
                 ..Case::default()
             };
             let slightly_worse = Case {
@@ -647,7 +742,9 @@ mod tests {
                 ("10 points worse, FAIL", Verdict::Fail, much_worse),
             ] {
                 let counts = simulate(verdict, &cases, base);
-                println!("groups of {group}, {name}: {cases:?} -> {counts:?} of 1000");
+                println!(
+                    "groups of {group}, marked {marked}, {name}: {cases:?} -> {counts:?} of 1000"
+                );
             }
         }
     }
@@ -662,6 +759,7 @@ mod tests {
         let items: Vec<Item> = (1..=20)
             .map(|ms| Item {
                 id: ms.to_string(),
+                group: None,
                 needs: Needs::default(),
                 old: response(ms, "x"),
                 control: response(ms, if ms == 20 { "x" } else { "" }),

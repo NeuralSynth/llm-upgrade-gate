@@ -1,13 +1,13 @@
 # Benchmarks
 
-Measured on 2026-12-24 with version 0.2.0. The simulations with [several regressions](#several-regressions-at-once), [one kind of request](#one-kind-of-request) and [grouped failures](#failures-that-come-in-groups) were added on 2026-12-25.
+Speed and memory were measured on 2026-12-24 with version 0.2.0, and the simulations on 2026-12-25 with 0.3.0.
 
 | Question | Answer |
 |---|---|
 | How often does it raise a false alarm? | At most 1.6% of simulated comparisons; the limit is 5% |
 | How often does it catch a 10-point increase in failures? | 96.5% to 100% with 500 requests, if at most 5% already fail |
 | How often does a harmful change get PASS? | At most 3.3% of simulated comparisons, for increases of 2.5 points or more |
-| Do these hold when failures come in groups? | **No.** False alarms can go far above 5%; see [below](#failures-that-come-in-groups) |
+| Do these hold when similar requests fail together? | Only if they are marked with `group`; see [below](#failures-that-come-in-groups) |
 | How fast is `compare`? | 0.03 s for 650 requests, 1.7 s for 65,000 |
 
 These measure `llm-upgrade-gate`, not vLLM. The [vLLM timings](#timings-from-the-vllm-demo) come from one laptop and are not a performance comparison.
@@ -97,29 +97,36 @@ The other tables use an even mix of requests. With only one kind, and nothing ch
 
 ### Failures that come in groups
 
-**The 5% limits do not hold here.** The method counts every request as separate evidence. If 10 similar requests always fail together, they are really one piece of evidence counted 10 times.
+If 10 near-identical requests always fail together, they are really one piece of evidence. Give them the same [`group`](README.md#record), and they count as one. **Without it, the 5% limits do not hold.**
 
-These simulations are deliberately harsh: 500 requests in groups of the same kind, where each group fails completely or not at all, and separately in each recording. Real failures are usually only partly linked, so the effect should be smaller.
+These simulations are deliberately harsh: groups of the same kind of request, where each group fails completely or not at all, and separately in each recording. Real failures are usually only partly linked. In every row, 5% already fail.
 
-| Group size | Already failing | False FAIL, nothing changed | Wrong PASS, 2.5 points worse | Caught, 10 points worse |
+| Requests | Group size | False FAIL: unmarked | marked | Wrong PASS, 2.5 points worse: unmarked | marked |
+|---:|---:|---:|---:|---:|---:|
+| 500 | 5 | **326** | 3 | **151** | 0 |
+| 1,000 | 5 | **216** | 7 | **150** | 27 |
+| 500 | 10 | **512** | 2 | **151** | 0 |
+| 2,000 | 10 | **347** | 7 | **198** | 27 |
+| 500 | 25 | **620** | 0 | **75** | 0 |
+| 2,000 | 25 | **550** | 3 | **174** | 0 |
+
+Bold numbers break the limit of 50. Where wrong PASS is 0, the groups are worth fewer than the 133 separate requests a PASS needs, so PASS was impossible.
+
+**Marking groups makes real damage harder to catch,** because there is less separate evidence than the number of requests suggests. This is how often a 10-point increase returned FAIL; nearly all the rest were INCONCLUSIVE.
+
+| Requests | No groups | Groups of 5 | Groups of 10 | Groups of 25 |
 |---:|---:|---:|---:|---:|
-| 1 (independent) | 0% | 0 | 4 | 1,000 |
-| 1 (independent) | 5% | 5 | 21 | 965 |
-| 5 | 0% | 0 | **82** | 994 |
-| 5 | 5% | **326** | **151** | 756 |
-| 10 | 0% | 0 | **286** | 965 |
-| 10 | 5% | **512** | **151** | 707 |
-| 25 | 0% | 0 | **586** | 866 |
-| 25 | 5% | **620** | **75** | 675 |
+| 500 | 965 | 274 | 116 | 8 |
+| 1,000 | 1,000 | 591 | 274 | 75 |
+| 2,000 | 1,000 | 913 | 591 | 189 |
 
-Bold numbers break the limit of 50. To reduce the risk:
+**More different prompts help far more than more copies of the same one.**
 
-- **Use varied requests,** not many copies of the same prompt.
-- **Look at the failures behind a FAIL.** If they come from one short outage or one kind of prompt, record again before trusting the verdict.
+A `group` cannot help with a short outage, because nobody knows in advance which requests it will hit. If the failures behind a FAIL happened close together, record again before trusting it.
 
 ### What the simulations leave out
 
-- Failures that are only partly linked, and links between the old and new recordings
+- Groups that are only partly linked, and links between the old and new recordings
 - Damage that affects different kinds of request by different amounts
 
 ## Speed and memory of `compare`

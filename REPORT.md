@@ -1,12 +1,12 @@
 # LLM Upgrade Gate: Technical Report
 
-**Version 0.2.2 | 25 December 2026** | [Repository](https://github.com/NeuralSynth/llm-upgrade-gate) | [Latest release](https://github.com/NeuralSynth/llm-upgrade-gate/releases/latest)
+**Version 0.3.0 | 25 December 2026** | [Repository](https://github.com/NeuralSynth/llm-upgrade-gate) | [Latest release](https://github.com/NeuralSynth/llm-upgrade-gate/releases/latest)
 
 ## Abstract
 
 Changing how a large language model is served can damage its responses without causing a single server error. `llm-upgrade-gate` detects this damage by sending the same requests to the old and new setups, applying seven correctness checks to each response, and comparing failure rates statistically. The result is PASS, FAIL or INCONCLUSIVE.
 
-On real vLLM and llama.cpp servers, the tool returned PASS when nothing changed and FAIL when a wrong setting removed all 160 tool calls, although every request returned HTTP 200. In 1,000 simulated comparisons per scenario, with failures independent of each other, at most 1.6% raised a false alarm, and at most 3.3% passed a change that increased failures by 2.5 points or more. These error rates do not hold when failures come in groups.
+On real vLLM and llama.cpp servers, the tool returned PASS when nothing changed and FAIL when a wrong setting removed all 160 tool calls, although every request returned HTTP 200. In 1,000 simulated comparisons per scenario, with failures independent of each other, at most 1.6% raised a false alarm, and at most 3.3% passed a change that increased failures by 2.5 points or more. When similar requests fail together, these rates hold only if the requests are marked as a group.
 
 ## Contents
 
@@ -83,7 +83,7 @@ Each scenario was simulated 1,000 times at the default 2-point margin.
 
 With 10% already failing, 1,000 requests raise detection to 97.9%. For an increase only just above the margin, a wrong PASS can occur about 7% of the time with the fewest requests that can pass (133).
 
-These results assume that failures are independent. In a harsh test where groups of five similar requests always failed together, false FAIL verdicts reached 33%. Full tables are in [BENCHMARKS.md](BENCHMARKS.md#failures-that-come-in-groups).
+These results assume that failures are independent. In a harsh test where groups of 5 to 25 similar requests always failed together, false FAIL verdicts reached 62%. Marking the groups brought this down to at most 1.5%, and wrong PASS verdicts to at most 3%. The cost is less certainty: 500 requests in groups of five caught only 27% of 10-point increases, and 2,000 caught 91%. Full tables are in [BENCHMARKS.md](BENCHMARKS.md#failures-that-come-in-groups).
 
 ## 4. Defects found during development
 
@@ -94,6 +94,7 @@ These results assume that failures are independent. In a harsh test where groups
 | A bad first recording could hide a regression | Code review | Returns INCONCLUSIVE when the two old runs clearly differ |
 | Replies cut off partway counted as completed | Code review | They fail `completed` |
 | Calling a tool twice was treated as calling it once | Code review | The number of calls is compared |
+| Similar requests that failed together caused far too many wrong verdicts | Simulation | Requests can share a `group`, which counts as one piece of evidence |
 | Tool calls in some SGLang and older vLLM formats were misread | Code review | Both formats are supported and tested |
 | Matching many expected tool calls could take a very long time | Code review | A faster matching method is used, with a test |
 | Part of the API key could be saved when a long error was shortened | Development | The key is removed before shortening |
@@ -111,7 +112,7 @@ One proposed change was rejected. Ignoring errors in the control run would have 
 
 ### What the evidence does not establish
 
-- **Grouped failures.** The error rates were met only for independent failures. Outages and near-identical prompts can cause many more false verdicts.
+- **Unmarked links between failures.** The error rates hold for independent failures and marked groups. An outage, or similar requests that are not marked, can cause many more false verdicts.
 - **Generality.** The experiments cover one small model, two servers and synthetic requests. They support no general conclusion about quantization.
 - **Known public regressions.** The vLLM issues cited in the specification were not reproduced, because they need much larger GPUs.
 - **Other servers.** SGLang formats were tested only with a fake server. HTTPS was tried with a single request, but not with an LLM server.
@@ -121,7 +122,7 @@ Technical limits are listed in [ARCHITECTURE.md](ARCHITECTURE.md#known-limits).
 
 ## 6. Status and future work
 
-Version 0.2.2 is available for Linux, Windows and macOS (Apple silicon). All tests pass on the three systems in [CI](https://github.com/NeuralSynth/llm-upgrade-gate/actions), and each download has a signed attestation of where it was built.
+Version 0.3.0 is available for Linux, Windows and macOS (Apple silicon). All tests pass on the three systems in [CI](https://github.com/NeuralSynth/llm-upgrade-gate/actions), and each download has a signed attestation of where it was built.
 
 Planned work, in order:
 

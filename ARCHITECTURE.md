@@ -56,7 +56,7 @@ JSONL. The first line is a header, followed by one line per response in the orde
 
 | Response field | Meaning |
 |---|---|
-| `id`, `body`, `expect`, `expect_tools` | Copied from the request, so `compare` needs no other file |
+| `id`, `body`, `group`, `expect`, `expect_tools` | Copied from the request, so `compare` needs no other file |
 | `late_ms` | Delay after `at_ms`, or null if timing was not used |
 | `status`, `error` | HTTP status, and what went wrong if anything did |
 | `text`, `tool_calls`, `finish_reason` | What the model returned |
@@ -102,6 +102,8 @@ For each check, `llm-upgrade-gate` calculates a 90% confidence interval for the 
 - **Why Tango's method:** it still gives a sensible width when nothing failed. A simple bootstrap would claim certainty there.
 - **Why FAIL is stricter:** with seven checks there are seven chances of a false alarm, so the 5% chance is shared between the checks that apply. [BENCHMARKS.md](BENCHMARKS.md#false-alarms) shows the effect.
 
+**Groups:** requests with the same `group` are treated as if they always fail together. With `n` requests in groups of sizes `m`, the evidence is `n² / Σm²`: 500 requests in 50 equal groups are worth 50. The counts are scaled down to that size before the interval is calculated, so the rates stay the same and the interval gets wider. Without groups, nothing changes. Estimating from the data how closely each group is linked was tried and rejected: in simulations it gave a wrong PASS in up to 22% of cases.
+
 A check is also INCONCLUSIVE when the old setup cannot serve as a reference: it failed every time, or its two runs clearly differ. The second rule skips `same_tool_choice`, which already uses the control run.
 
 ## Safety
@@ -118,7 +120,7 @@ Recordings themselves are **not** encrypted or anonymised. They hold real prompt
 
 ## Known limits
 
-- **Grouped failures:** the statistics treat every request as separate evidence. When similar requests fail together, wrong verdicts become [much more common](BENCHMARKS.md#failures-that-come-in-groups).
+- **Unmarked groups:** requests without a `group` count as separate evidence. When such requests fail together, as in an outage, wrong verdicts become [much more common](BENCHMARKS.md#failures-that-come-in-groups).
 - **Memory:** `compare` loads all three recordings at once. [Measured use](BENCHMARKS.md#speed-and-memory-of-compare) is about 4 to 5 times their combined size for larger files.
 - **Unusual keys:** an API key containing quotes or backslashes may not be recognised, and so not removed, if a server repeats it in escaped form.
 - **Wide characters:** Chinese and similar text shifts the divider in side-by-side examples.

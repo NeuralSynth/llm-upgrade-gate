@@ -17,7 +17,7 @@ same_tool_choice*    0.0%   80.0%   +80.0 (+75.0 to +84.2)       200  FAIL
 expected_answer      0.0%    0.0%   +0.0 (-1.3 to +1.3)          200  PASS
 ```
 
-**Status:** version 0.2.2. It has been tried on one real vLLM server and one real llama.cpp server so far.
+**Status:** version 0.3.0. It has been tried on one real vLLM server and one real llama.cpp server so far.
 
 > **Recordings contain your real prompts and responses. Do not commit or share them.** This repository ignores `*.jsonl` for that reason.
 
@@ -56,6 +56,7 @@ The request file has one JSON object per line:
 - `id` is unique and `body` is an OpenAI chat-completions request, sent exactly as written.
 - `expect` (optional) is the exact correct answer.
 - `expect_tools` (optional) lists the tool calls that must be made, in any order: `[{"name": "pay", "arguments": {"to": "Asha"}}]`. Only the arguments you list are compared, and `[]` means no tool should be called.
+- `group` (optional) is a name shared by variations of the same prompt, such as `"refund"`. Each group counts as one piece of evidence, so 10 near-identical requests are not mistaken for 10 separate findings.
 - `at_ms` (optional) is when to send, in milliseconds. It is used only if every request has it.
 
 ## Compare
@@ -74,14 +75,20 @@ Record the old setup twice, so normal variation can be measured. Then switch to 
 
 It checks that responses complete, are not cut off, contain valid JSON and tool calls, pick the same tools as before, and match `expect` and `expect_tools`. Tool calls are never executed. `--json` prints the full report, **including your responses**.
 
+**If you get INCONCLUSIVE too often,** the usual cause is an old setup that fails at random. In order of effect:
+
+1. **Make the old setup steadier.** Fix or remove requests that fail only sometimes, and use temperature 0 where your application does too.
+2. **Add more different prompts.** More copies of the same prompt help little.
+3. **Choose a wider `--margin` before you record,** if you can accept that many more failures. Do not widen it afterwards to get a PASS.
+
 **In CI,** run both commands as steps: the job fails on FAIL and INCONCLUSIVE, because their exit codes are not 0. Keep the job logs private, since `compare` prints some of your responses.
 
 What it cannot see:
 
 - **Fluent nonsense in plain chat.** Without an expected answer, a JSON format or tools, only completion and length are checked. The report counts these requests.
 - **Valid but wrong tool arguments,** unless you list the right ones in `expect_tools`.
-- **Failures that come in groups.** The verdict treats every request as separate evidence. If many failures come from one short outage or near-identical prompts, record again before trusting it.
-- **Small regressions.** With no failures at all, a PASS needs 133 requests per check. If many responses already fail, it needs far more to be sure.
+- **Linked failures you have not marked.** Requests without a `group` count as separate evidence. If many failures come from one short outage, record again before trusting the verdict.
+- **Small regressions.** With no failures at all, a PASS needs 133 separate requests per check. If many responses already fail, it needs far more to be sure.
 
 ## Good to know
 

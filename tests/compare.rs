@@ -130,6 +130,38 @@ fn does_not_pass_when_the_old_runs_cannot_be_trusted() {
     assert!(stdout(&output).contains("too unstable to judge"));
 }
 
+/// 200 requests in 20 groups of 10 are worth 20, far too few for a PASS.
+#[test]
+fn grouped_requests_count_as_one_piece_of_evidence() {
+    let dir = folder("groups");
+    let grouped =
+        |index: usize, line: &mut Value| line["group"] = json!(format!("g{}", index / 10));
+    for name in ["old", "control", "new"] {
+        recording(&dir, name, 200, grouped);
+    }
+    let output = compare(&dir, &[]);
+    assert_eq!(code(&output), 2, "{}", stdout(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains("expected_answer: 200 requests count as 20 separate ones"),
+        "{text}"
+    );
+    assert!(text.contains("needs 133 separate requests"), "{text}");
+    let report: Value = serde_json::from_str(&stdout(&compare(&dir, &["--json"]))).unwrap();
+    assert_eq!(report["checks"][2]["requests"], 200);
+    assert_eq!(report["checks"][2]["evidence"], 20.0);
+
+    // 100 alone and 100 in one group: 200 x 200 / (100 x 1 + 100 x 100).
+    recording(&dir, "old", 200, |index, line| {
+        if index < 100 {
+            line["group"] = json!("big");
+        }
+    });
+    let report: Value = serde_json::from_str(&stdout(&compare(&dir, &["--json"]))).unwrap();
+    let evidence = report["checks"][2]["evidence"].as_f64().unwrap();
+    assert!((evidence - 40000.0 / 10100.0).abs() < 1e-9, "{evidence}");
+}
+
 #[test]
 fn says_when_nothing_checks_the_content() {
     let dir = folder("coverage");
@@ -170,8 +202,8 @@ fn refuses_recordings_it_cannot_compare() {
     refuses("damaged or incomplete at response 3");
     change(good.replace("\"r2\"", "\"r1\""));
     refuses("no response for \"r2\"");
-    change(good.replace("\"gate_recording\":1", "\"gate_recording\":3"));
-    refuses("unsupported format version 3");
+    change(good.replace("\"gate_recording\":1", "\"gate_recording\":4"));
+    refuses("unsupported format version 4");
     change("hello".into());
     refuses("not an llm-upgrade-gate recording");
     fs::remove_file(dir.join("new")).unwrap();

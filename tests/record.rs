@@ -135,16 +135,19 @@ fn records_plain_response_and_sends_body_unchanged() {
     // Key order and number format must survive.
     let body = r#"{"z":1.0,"messages":[],  "a":{"y":1,"b":2}}"#;
     // Windows PowerShell writes a byte-order mark and CRLF line endings.
-    let requests = format!("\u{feff}{{\"id\":\"r1\",\"body\":{body},\"expect\":\"42\"}}\r\n\r\n");
+    let requests = format!(
+        "\u{feff}{{\"id\":\"r1\",\"body\":{body},\"expect\":\"42\",\"group\":\"sums\"}}\r\n\r\n"
+    );
     let url = format!("{}/v1/", server.url);
     let run = record("plain", &url, &requests, &["--label", "vllm 1"]);
 
     let lines = run.lines();
-    assert_eq!(lines[0]["gate_recording"], 2);
+    assert_eq!(lines[0]["gate_recording"], 3);
     assert_eq!(lines[0]["label"], "vllm 1");
     assert_eq!(lines[0]["request_count"], 1);
     assert_eq!(lines[0]["requests_sha256"].as_str().unwrap().len(), 64);
     assert_eq!(lines[1]["expect"], "42");
+    assert_eq!(lines[1]["group"], "sums");
     assert_eq!(lines[1]["text"], "");
     assert_eq!(lines[1]["tool_calls"][0]["arguments"], "not json");
     assert_eq!(lines[1]["ttft_ms"], Value::Null);
@@ -261,6 +264,7 @@ fn reports_every_bad_line_before_sending() {
         "{\"id\":\"d\",\"body\":{\"messages\":[]},\"at_sm\":5}\n".into(),
         "{\"id\":\"e\",\"body\":{\"messages\":[]},\"expect_tools\":[{\"name\":\"pay\"}]}\n".into(),
         "{\"id\":\"f\",\"body\":{\"messages\":[]},\"expect_tools\":[{\"name\":\"f\",\"args\":{}}]}\n".into(),
+        "{\"id\":\"g\",\"body\":{\"messages\":[]},\"group\":\" \"}\n".into(),
     ]
     .concat();
     let run = record("bad-lines", &server.url, &requests, &[]);
@@ -274,6 +278,7 @@ fn reports_every_bad_line_before_sending() {
         "line 6: unknown field `at_sm`",
         "line 7: `expect_tools` names \"pay\", which the request does not offer",
         "line 8: unknown field `args`",
+        "line 9: `group` must not be empty",
     ] {
         assert!(
             stderr.contains(expected),

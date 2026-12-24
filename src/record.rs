@@ -20,8 +20,9 @@ const KEY_VARIABLE: &str = "GATE_API_KEY";
 /// Local servers often use a word such as "token" as the key, which answers may contain. Shorter
 /// keys are removed only from errors.
 const SAFE_TO_REMOVE: usize = 12;
-/// Version 2 added `expect_tools`, which older programs would skip without saying so.
-pub const RECORDING_VERSION: u32 = 2;
+/// Version 2 added `expect_tools` and version 3 `group`. Older programs would skip them without
+/// saying so.
+pub const RECORDING_VERSION: u32 = 3;
 
 /// The API key is read from the GATE_API_KEY environment variable.
 #[derive(clap::Args)]
@@ -61,6 +62,7 @@ struct Header<'a> {
 struct Line<'a> {
     id: &'a str,
     body: &'a RawValue,
+    group: Option<&'a str>,
     expect: Option<&'a str>,
     expect_tools: Option<&'a [ExpectedCall]>,
     /// How long after `at_ms` the request was sent.
@@ -112,6 +114,7 @@ pub async fn run(args: Args) -> Result<(), String> {
         let line = Line {
             id: &request.id,
             body: &request.body,
+            group: request.group.as_deref(),
             expect: request.expect.as_deref(),
             expect_tools: request.expect_tools.as_deref(),
             late_ms,

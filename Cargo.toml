@@ -1,6 +1,6 @@
 [package]
 name = "llm-upgrade-gate"
-version = "0.2.2"
+version = "0.3.0"
 edition = "2024"
 description = "Checks whether a change to your LLM serving setup made responses worse"
 license = "Apache-2.0"

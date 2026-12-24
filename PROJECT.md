@@ -1,6 +1,6 @@
 # LLM Upgrade Gate: Project Specification
 
-**Applies to version 0.2.2 | Status: all version 1 requirements are implemented, with [two stated exceptions](#r7-quality)**
+**Applies to version 0.3.0 | Status: all version 1 requirements are implemented, with [two stated exceptions](#r7-quality)**
 
 `llm-upgrade-gate` is a command-line tool, written in Rust, for teams that host their own LLMs. It answers one question:
 
@@ -80,6 +80,7 @@ Recording and comparing are separate, so the two setups never need to run at the
 | `body` | Yes | An OpenAI chat-completions request |
 | `expect` | No | The exact correct answer |
 | `expect_tools` | No | The correct tool calls |
+| `group` | No | A name shared by variations of the same prompt |
 | `at_ms` | No | When to send the request |
 
 ### R2. Recording
@@ -123,11 +124,12 @@ For each check, compare the failure rates of the old and new recordings on the s
 
 - **Overall result:** FAIL if any check fails; otherwise INCONCLUSIVE if any applicable check is undecided; otherwise PASS.
 - **Several checks:** share the 5% chance of a false FAIL between the checks that apply.
+- **Groups:** count requests with the same `group` as one piece of evidence.
 - **Interval:** use Tango's paired score method, which still works when there are no failures.
 - **Unreliable old setup:** return INCONCLUSIVE when the control clearly differs from the first old recording, or when the old setup failed a check every time.
 - **Mismatched input:** refuse to compare recordings made from different request files.
 
-With no failures on either side, a PASS needs 133 applicable requests at a 2-point margin, or 268 at 1 point.
+With no failures on either side, a PASS needs 133 separate applicable requests at a 2-point margin, or 268 at 1 point.
 
 ### R5. Output
 
@@ -156,7 +158,7 @@ With no failures on either side, a PASS needs 133 applicable requests at a 2-poi
 - Support Linux, Windows and macOS, with formatting, lint and test checks in CI.
 - Run all tests without a GPU, using a fake server that can send bad JSON, wrong tools, errors, delays and split streams.
 - Check the interval code against independently computed values.
-- Meet these limits, each measured over 1,000 simulated comparisons with independent failures:
+- Meet these limits, each measured over 1,000 simulated comparisons. The first two must also hold when marked groups fail together:
 
 | Scenario | Limit | Met |
 |---|---|---|
@@ -167,7 +169,7 @@ With no failures on either side, a PASS needs 133 applicable requests at a 2-poi
 **Exceptions:**
 
 - With 10% of responses already failing, 78.5% of 10-point increases are caught with 500 requests, and 97.9% with 1,000.
-- When failures come in groups, the first two limits can be broken by a wide margin. See [BENCHMARKS.md](BENCHMARKS.md#failures-that-come-in-groups).
+- When linked requests are not marked with `group`, the first two limits can be broken by a wide margin. See [BENCHMARKS.md](BENCHMARKS.md#failures-that-come-in-groups).
 
 ## 5. Validation
 

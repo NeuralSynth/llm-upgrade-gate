@@ -20,9 +20,9 @@ pub enum Verdict {
 }
 
 /// Interval for the increase in failure rate between paired runs (Tango, 1998).
-/// `z` sets the confidence; `worse` and `better` count requests that failed only in the new or only in the old run.
-pub fn increase(worse: usize, better: usize, n: usize, z: f64) -> (f64, f64) {
-    let (b, c, n) = (worse as f64, better as f64, n as f64);
+/// `z` sets the confidence; `b` and `c` count requests that failed only in the new or only in the
+/// old run. They are not whole numbers when requests are grouped.
+pub fn increase(b: f64, c: f64, n: f64, z: f64) -> (f64, f64) {
     let observed = (b - c) / n;
     // How many standard errors the data sits from a true increase of `d`.
     let score = |d: f64| {
@@ -51,10 +51,10 @@ pub fn increase(worse: usize, better: usize, n: usize, z: f64) -> (f64, f64) {
 }
 
 /// `checks` is how many checks share the chance of a false FAIL.
-pub fn verdict(worse: usize, better: usize, n: usize, margin: f64, checks: usize) -> Verdict {
-    if increase(worse, better, n, FAIL_Z[checks - 1]).0 > margin {
+pub fn verdict(b: f64, c: f64, n: f64, margin: f64, checks: usize) -> Verdict {
+    if increase(b, c, n, FAIL_Z[checks - 1]).0 > margin {
         Verdict::Fail
-    } else if increase(worse, better, n, Z).1 <= margin {
+    } else if increase(b, c, n, Z).1 <= margin {
         Verdict::Pass
     } else {
         Verdict::Inconclusive
@@ -75,15 +75,15 @@ mod tests {
     #[test]
     fn matches_independent_values() {
         for (worse, better, n, low, high) in [
-            (0, 0, 135, -0.019647, 0.019647),
-            (0, 0, 270, -0.009921, 0.009921),
-            (12, 2, 50, 0.085474, 0.320413),
-            (2, 12, 50, -0.320413, -0.085474),
-            (60, 10, 500, 0.074446, 0.127954),
-            (5, 5, 100, -0.057086, 0.057086),
-            (10, 0, 10, 0.574116, 1.0),
-            (0, 3, 40, -0.173480, -0.006895),
-            (1, 0, 30, -0.052148, 0.136404),
+            (0.0, 0.0, 135.0, -0.019647, 0.019647),
+            (0.0, 0.0, 270.0, -0.009921, 0.009921),
+            (12.0, 2.0, 50.0, 0.085474, 0.320413),
+            (2.0, 12.0, 50.0, -0.320413, -0.085474),
+            (60.0, 10.0, 500.0, 0.074446, 0.127954),
+            (5.0, 5.0, 100.0, -0.057086, 0.057086),
+            (10.0, 0.0, 10.0, 0.574116, 1.0),
+            (0.0, 3.0, 40.0, -0.173480, -0.006895),
+            (1.0, 0.0, 30.0, -0.052148, 0.136404),
         ] {
             let got = increase(worse, better, n, Z);
             let close = (got.0 - low).abs() < 2e-6 && (got.1 - high).abs() < 2e-6;
@@ -94,9 +94,9 @@ mod tests {
     #[test]
     fn needed_is_the_smallest_passing_size() {
         for margin in [0.01, 0.02, 0.05] {
-            let n = needed(margin).unwrap();
-            assert_eq!(verdict(0, 0, n, margin, 6), Verdict::Pass);
-            assert_eq!(verdict(0, 0, n - 1, margin, 6), Verdict::Inconclusive);
+            let n = needed(margin).unwrap() as f64;
+            assert_eq!(verdict(0.0, 0.0, n, margin, 6), Verdict::Pass);
+            assert_eq!(verdict(0.0, 0.0, n - 1.0, margin, 6), Verdict::Inconclusive);
         }
     }
 }

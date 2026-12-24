@@ -14,6 +14,8 @@ pub struct Request {
     /// Kept as raw text: reordering keys in a tool schema can change the prompt.
     pub body: Box<RawValue>,
     pub at_ms: Option<u64>,
+    /// Variations of one prompt share a name, so together they count as one piece of evidence.
+    pub group: Option<String>,
     pub expect: Option<String>,
     /// An empty list means no tool should be called.
     pub expect_tools: Option<Vec<ExpectedCall>>,
@@ -88,6 +90,9 @@ fn parse(line: &[u8]) -> Result<Request, String> {
     }
     if body["n"].as_u64().is_some_and(|n| n > 1) {
         return Err("`n` above 1 is not supported".into());
+    }
+    if request.group.as_ref().is_some_and(|g| g.trim().is_empty()) {
+        return Err("`group` must not be empty".into());
     }
     for call in request.expect_tools.iter().flatten() {
         let mut offered = body["tools"].as_array().into_iter().flatten();

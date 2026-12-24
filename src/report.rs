@@ -95,6 +95,17 @@ fn write_terminal(report: &Report, out: &mut String) -> std::fmt::Result {
             writeln!(out, "{}: {reason}.", check.name)?;
         }
     }
+    for check in &report.checks {
+        if check.evidence < check.requests as f64 {
+            writeln!(
+                out,
+                "{}: {} requests count as {} separate ones, because some are in groups.",
+                check.name,
+                check.requests,
+                check.evidence.floor()
+            )?;
+        }
+    }
     let borderline = |c: &&crate::compare::Check| {
         c.verdict == Verdict::Inconclusive
             && c.cannot_judge.is_none()
@@ -111,11 +122,13 @@ fn write_terminal(report: &Report, out: &mut String) -> std::fmt::Result {
         && report
             .checks
             .iter()
-            .any(|c| c.requests < needed && c.verdict == Verdict::Inconclusive)
+            .any(|c| c.evidence < needed as f64 && c.verdict == Verdict::Inconclusive)
     {
+        let grouped = report.checks.iter().any(|c| c.evidence < c.requests as f64);
+        let separate = if grouped { "separate " } else { "" };
         writeln!(
             out,
-            "Even with no failures, a check needs {needed} requests to pass at this margin."
+            "Even with no failures, a check needs {needed} {separate}requests to pass at this margin."
         )?;
     }
     if report.requests_without_content_check > 0 {
