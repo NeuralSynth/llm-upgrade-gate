@@ -8,7 +8,7 @@ Changing how an LLM is served can damage its responses without causing a single 
 
 It works on a real vLLM server. With an unchanged setup it gave PASS. With the wrong tool parser it gave FAIL: every tool call was lost, although the server reported success on all 650 requests. With a quantized model it gave INCONCLUSIVE, because the evidence was too thin.
 
-Version 1 is finished and [public](https://github.com/NeuralSynth/llm-upgrade-gate), but not released yet.
+The first version, [0.1.0](https://github.com/NeuralSynth/llm-upgrade-gate/releases/tag/v0.1.0), is released for Linux and Windows.
 
 ## The problem
 
@@ -89,14 +89,13 @@ One suggested fix was rejected. Ignoring errors in the control run would have ma
 |---|---|
 | M1. Record | Done |
 | M2. Compare | Done; both simulation targets met |
-| M3. Prove | Demo published and CI passing; the release and a repeat of the demo by someone else remain |
+| M3. Prove | Demo and first release published, CI passing; a repeat of the demo by someone else remains |
 | M4. Find which change caused a failure | Not started |
 
 All 24 tests pass on Linux and Windows in [CI](https://github.com/NeuralSynth/llm-upgrade-gate/actions).
 
 ## Next steps
 
-1. Make the first release.
-2. Have someone else repeat the demo from its README.
-3. Ask 10 teams that run vLLM what broke in their last upgrade. Their answers decide whether this grows beyond a portfolio project.
-4. Start M4, using what the demo taught.
+1. Have someone else repeat the demo from its README.
+2. Ask 10 teams that run vLLM what broke in their last upgrade. Their answers decide whether this grows beyond a portfolio project.
+3. Start M4, using what the demo taught.
