@@ -79,12 +79,19 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           path: downloads
           merge-multiple: true
+      # Signed proof that this workflow built the downloads. It is made here and not in `build`, so
+      # code from the libraries never runs with permission to sign.
+      - uses: actions/attest@v4
+        with:
+          subject-path: downloads/*
       # A draft is visible only to maintainers until someone publishes it on GitHub.
       - run: >
           gh release create "$GITHUB_REF_NAME" downloads/* --draft --verify-tag

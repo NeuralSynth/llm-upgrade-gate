@@ -14,6 +14,8 @@ A [demo on vLLM](demo/README.md) with a small model gave PASS when nothing chang
 
 Download the Linux or Windows program (64-bit Intel or AMD) from the [latest release](https://github.com/NeuralSynth/llm-upgrade-gate/releases/latest) and unpack it. Linux needs Ubuntu 22.04, Debian 12 or newer.
 
+For releases after 0.2.0, you can check that a download was built from this repository with the [GitHub CLI](https://cli.github.com): `gh attestation verify <file> --repo NeuralSynth/llm-upgrade-gate`.
+
 For other systems, build it with [Rust](https://rustup.rs):
 
 ```bash
