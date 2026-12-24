@@ -17,7 +17,7 @@ same_tool_choice*    0.0%   80.0%   +80.0 (+75.0 to +84.2)       200  FAIL
 expected_answer      0.0%    0.0%   +0.0 (-1.3 to +1.3)          200  PASS
 ```
 
-**Status:** version 0.2.1. It has been tried on one real vLLM server and one real llama.cpp server so far.
+**Status:** version 0.2.2. It has been tried on one real vLLM server and one real llama.cpp server so far.
 
 > **Recordings contain your real prompts and responses. Do not commit or share them.** This repository ignores `*.jsonl` for that reason.
 

@@ -1,6 +1,6 @@
 # LLM Upgrade Gate: Project Specification
 
-**Applies to version 0.2.1 | Status: all version 1 requirements are implemented, with [two stated exceptions](#r7-quality)**
+**Applies to version 0.2.2 | Status: all version 1 requirements are implemented, with [two stated exceptions](#r7-quality)**
 
 `llm-upgrade-gate` is a command-line tool, written in Rust, for teams that host their own LLMs. It answers one question:
 

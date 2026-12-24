@@ -1,6 +1,6 @@
 # LLM Upgrade Gate: Technical Report
 
-**Version 0.2.1 | 25 December 2026** | [Repository](https://github.com/NeuralSynth/llm-upgrade-gate) | [Latest release](https://github.com/NeuralSynth/llm-upgrade-gate/releases/latest)
+**Version 0.2.2 | 25 December 2026** | [Repository](https://github.com/NeuralSynth/llm-upgrade-gate) | [Latest release](https://github.com/NeuralSynth/llm-upgrade-gate/releases/latest)
 
 ## Abstract
 
@@ -121,7 +121,7 @@ Technical limits are listed in [ARCHITECTURE.md](ARCHITECTURE.md#known-limits).
 
 ## 6. Status and future work
 
-Version 0.2.1 is available for Linux, Windows and macOS (Apple silicon). All tests pass on the three systems in [CI](https://github.com/NeuralSynth/llm-upgrade-gate/actions), and each download has a signed attestation of where it was built.
+Version 0.2.2 is available for Linux, Windows and macOS (Apple silicon). All tests pass on the three systems in [CI](https://github.com/NeuralSynth/llm-upgrade-gate/actions), and each download has a signed attestation of where it was built.
 
 Planned work, in order:
 
