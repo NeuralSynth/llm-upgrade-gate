@@ -101,7 +101,7 @@ For each check, compare the failure rates of `old-1` and `new` on the same reque
 - [x] Treat model output as untrusted: strip terminal control characters before printing it.
 
 ### R7. Quality
-- [ ] Runs on Linux and Windows. CI runs `cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test`.
+- [x] Runs on Linux and Windows. CI runs `cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test`.
 - [x] No GPU needed for tests: use a small fake server that can inject bad JSON, wrong tools, errors, delays and split streaming chunks.
 - [x] Check the interval code against published or independently computed values.
 - [x] Simulate 1,000 comparisons with no real change: at most 5% may return FAIL overall.
@@ -115,7 +115,7 @@ The two vLLM bugs above need a 70B model and an eight-GPU server, so they will n
 2. **Broken setup:** switch to the wrong tool parser or a faulty chat template. Expected: FAIL on a tool check. **Result: FAIL.**
 3. **Real change:** compare two vLLM versions or quantizations. Publish whatever it shows. **Result: INCONCLUSIVE** for a quantized model.
 
-- [ ] Publish the request file, recordings, exact commands and versions for all three, using synthetic or openly licensed requests. Ready in [demo](demo/README.md), waiting for the repository to go public.
+- [x] Publish the request file, recordings, exact commands and versions for all three, using synthetic or openly licensed requests. Published in [demo](demo/README.md).
 - [ ] Stretch goal: rent a GPU and reproduce a public vLLM regression.
 
 ## Build order

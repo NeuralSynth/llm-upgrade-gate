@@ -95,7 +95,7 @@ The [demo README](demo/README.md#versions) lists the exact vLLM and model versio
 ## Not measured
 
 - The highest request rate `record` can send, and the delay it adds itself
-- Anything on Linux, or on servers other than vLLM
+- Speed and memory on Linux, or timings from servers other than vLLM
 
 ## Reproduce
 
