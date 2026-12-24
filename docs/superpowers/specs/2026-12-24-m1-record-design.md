@@ -1,4 +1,4 @@
-# Milestone 1: `gate record`
+# Milestone 1: `llm-upgrade-gate record`
 
 Implements R1, R2, the recording parts of R6, and the fake server from [PROJECT.md](../../../PROJECT.md).
 Approved 2026-12-24. Not included: `compare`, CI, the demo.

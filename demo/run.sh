@@ -14,7 +14,7 @@ QUANTIZED=Qwen/Qwen2.5-1.5B-Instruct-AWQ
 QUANTIZED_REVISION=3ecffa0ceb27851800f45519bab9c457a04405e1
 
 cargo build --release
-gate=target/release/gate
+gate=target/release/llm-upgrade-gate
 trap 'docker rm -f gate-demo >/dev/null 2>&1 || true' EXIT
 
 serve() { # model, revision, tool parser

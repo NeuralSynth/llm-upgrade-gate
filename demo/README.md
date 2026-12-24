@@ -1,6 +1,6 @@
 # Demo
 
-Three changes to a real vLLM server, judged by `gate`. All requests are synthetic, so everything here is safe to publish.
+Three changes to a real vLLM server, judged by `llm-upgrade-gate`. All requests are synthetic, so everything here is safe to publish.
 
 | New setup | Verdict | What happened |
 |---|---|---|
@@ -18,7 +18,7 @@ The recordings are included. From the repository root:
 
 ```bash
 cargo build --release
-./target/release/gate compare --old demo/old-1.jsonl --control demo/old-2.jsonl --new demo/wrong-parser.jsonl
+./target/release/llm-upgrade-gate compare --old demo/old-1.jsonl --control demo/old-2.jsonl --new demo/wrong-parser.jsonl
 ```
 
 Use `no-change.jsonl` or `quantized.jsonl` for the other two.

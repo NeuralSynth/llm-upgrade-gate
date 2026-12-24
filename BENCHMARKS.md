@@ -1,6 +1,6 @@
 # Benchmarks
 
-Measured on 2026-12-24 with `gate` 0.1.0.
+Measured on 2026-12-24 with `llm-upgrade-gate` 0.1.0.
 
 | Question | Answer |
 |---|---|
@@ -8,7 +8,7 @@ Measured on 2026-12-24 with `gate` 0.1.0.
 | How often does it catch a 10-point increase in failures? | 96.5% to 100% with 500 requests, if at most 5% already fail |
 | How fast is `compare`? | 0.04 s for 650 requests, 2.7 s for 65,000 |
 
-These measure `gate`, not vLLM. The [vLLM timings](#timings-from-the-vllm-demo) come from one laptop and are not a performance comparison.
+These measure `llm-upgrade-gate`, not vLLM. The [vLLM timings](#timings-from-the-vllm-demo) come from one laptop and are not a performance comparison.
 
 ## Verdict accuracy
 
@@ -28,7 +28,7 @@ Old and new are equally good here, so every FAIL is wrong. The last column shows
 | 60 | 10% | 10 | **136** |
 | 60 | 20% | 16 | **160** |
 
-Bold numbers break the limit of 50. This is why `gate` uses a stricter rule for FAIL.
+Bold numbers break the limit of 50. This is why `llm-upgrade-gate` uses a stricter rule for FAIL.
 
 ### Catching real damage
 
@@ -62,7 +62,7 @@ This is the minimum per check when nothing fails on either side. Any failure rai
 
 - Failures are independent of each other. Real ones often come in groups, for example during an outage.
 - Only one kind of damage was simulated: more cut-off responses.
-- How often `gate` gives a wrong PASS was not simulated.
+- How often `llm-upgrade-gate` gives a wrong PASS was not simulated.
 
 ## Speed and memory of `compare`
 

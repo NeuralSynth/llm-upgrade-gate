@@ -194,7 +194,7 @@ fn read(path: &Path) -> Result<(String, Vec<Line>), String> {
     let header: Header = rows
         .next()
         .and_then(|row| serde_json::from_slice(row).ok())
-        .ok_or_else(|| format!("{show} is not a gate recording"))?;
+        .ok_or_else(|| format!("{show} is not an llm-upgrade-gate recording"))?;
     if header.gate_recording != 1 {
         let version = header.gate_recording;
         return Err(format!("{show} uses unsupported format version {version}"));

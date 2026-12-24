@@ -29,7 +29,7 @@ fn recording(dir: &Path, name: &str, n: usize, edit: impl Fn(usize, &mut Value))
 }
 
 fn compare(dir: &Path, extra: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_gate"))
+    Command::new(env!("CARGO_BIN_EXE_llm-upgrade-gate"))
         .current_dir(dir)
         .args([
             "compare",
@@ -173,14 +173,14 @@ fn refuses_recordings_it_cannot_compare() {
     change(good.replace("\"gate_recording\":1", "\"gate_recording\":2"));
     refuses("unsupported format version 2");
     change("hello".into());
-    refuses("not a gate recording");
+    refuses("not an llm-upgrade-gate recording");
     fs::remove_file(dir.join("new")).unwrap();
     refuses("cannot read");
 
     change(good);
     assert_eq!(code(&compare(&dir, &["--margin", "-1"])), 3);
     assert_eq!(code(&compare(&dir, &["--margin", "NaN"])), 3);
-    let output = Command::new(env!("CARGO_BIN_EXE_gate"))
+    let output = Command::new(env!("CARGO_BIN_EXE_llm-upgrade-gate"))
         .current_dir(&dir)
         .args([
             "compare",
@@ -217,7 +217,7 @@ fn catches_a_wrong_tool_parser() {
         let _ = fs::remove_file(dir.join(out));
         let reply = reply.to_string();
         let server = FakeServer::start(move |_, stream| respond(stream, 200, "", &reply));
-        let status = Command::new(env!("CARGO_BIN_EXE_gate"))
+        let status = Command::new(env!("CARGO_BIN_EXE_llm-upgrade-gate"))
             .current_dir(&dir)
             .args([
                 "record",

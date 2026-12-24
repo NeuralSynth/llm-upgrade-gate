@@ -128,7 +128,7 @@ fn write_terminal(report: &Report, out: &mut String) -> std::fmt::Result {
     if report.requests_with_unread_schema > 0 {
         writeln!(
             out,
-            "{} requests have a schema gate cannot read, so only JSON syntax was checked against it.",
+            "{} requests have a schema llm-upgrade-gate cannot read, so only JSON syntax was checked against it.",
             report.requests_with_unread_schema
         )?;
     }

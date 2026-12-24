@@ -1,17 +1,17 @@
 # Architecture
 
-How `gate` works inside, and why. For usage see [README.md](README.md); for requirements see [PROJECT.md](PROJECT.md).
+How `llm-upgrade-gate` works inside, and why. For usage see [README.md](README.md); for requirements see [PROJECT.md](PROJECT.md).
 
 ## Overview
 
-`gate` is one Rust program with two commands. They share nothing but recording files.
+`llm-upgrade-gate` is one Rust program with two commands. They share nothing but recording files.
 
 ```mermaid
 flowchart LR
-    T[Request file] --> R[gate record]
+    T[Request file] --> R[llm-upgrade-gate record]
     R <--> S[LLM server]
     R --> F[Recordings<br/>old-1, old-2, new]
-    F --> C[gate compare]
+    F --> C[llm-upgrade-gate compare]
     C --> V[Report and exit code]
 ```
 
@@ -83,7 +83,7 @@ JSONL. The first line is a header, followed by one line per response in the orde
 
 ### The verdict
 
-For each check, `gate` calculates a 90% confidence interval for the increase in failures, using Tango's score interval for paired data.
+For each check, `llm-upgrade-gate` calculates a 90% confidence interval for the increase in failures, using Tango's score interval for paired data.
 
 | Verdict | Rule |
 |---|---|
@@ -99,7 +99,7 @@ A check is also INCONCLUSIVE when the old setup cannot serve as a reference: it 
 
 ## Safety
 
-| Risk | What `gate` does |
+| Risk | What `llm-upgrade-gate` does |
 |---|---|
 | API key leaks | Reads it only from `GATE_API_KEY`. Removes it from saved errors, and from responses if it has 12 or more characters |
 | Data sent elsewhere | Sends only to `--url`. Ignores proxies and redirects, and never fetches remote schemas |

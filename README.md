@@ -2,7 +2,7 @@
 
 Answers one question for teams hosting their own LLMs: **after I change my serving setup, will my own requests still get equally good responses?**
 
-**Status:** `gate record` and `gate compare` work and have been tried on one real vLLM server. Not released yet. See [PROJECT.md](PROJECT.md).
+**Status:** `llm-upgrade-gate record` and `llm-upgrade-gate compare` work and have been tried on one real vLLM server. Not released yet. See [PROJECT.md](PROJECT.md).
 
 > **Recordings contain your real prompts and responses. Do not commit or share them.** This repository ignores `*.jsonl` for that reason.
 
@@ -14,7 +14,7 @@ A [demo on vLLM](demo/README.md) with a small model gave PASS when nothing chang
 
 ```bash
 cargo build --release
-./target/release/gate record --url http://localhost:8000 --requests traffic.jsonl --out old-1.jsonl
+./target/release/llm-upgrade-gate record --url http://localhost:8000 --requests traffic.jsonl --out old-1.jsonl
 ```
 
 `--concurrency` (default 8), `--timeout` (seconds, default 120) and `--label` are optional. If the server needs an API key, set `GATE_API_KEY`.
@@ -34,7 +34,7 @@ The request file has one JSON object per line:
 Record the old setup twice, so normal variation can be measured. Then switch to the new setup and record once.
 
 ```bash
-./target/release/gate compare --old old-1.jsonl --control old-2.jsonl --new new.jsonl
+./target/release/llm-upgrade-gate compare --old old-1.jsonl --control old-2.jsonl --new new.jsonl
 ```
 
 | Verdict | Exit code | Meaning |

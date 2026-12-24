@@ -6,7 +6,7 @@ A Rust command-line tool that answers one question for teams hosting their own L
 
 A "change" is a new engine version, quantization, chat template, tool parser or serving flag.
 
-`gate` is a working name. Check crates.io before publishing.
+The package and command are both called `llm-upgrade-gate`. The name was free on crates.io on 2026-12-24.
 
 ## Why it should exist
 
@@ -26,14 +26,14 @@ A "change" is a new engine version, quantization, chat template, tool parser or 
 
 ```bash
 # 1. Record the old setup twice. The second run measures normal variation.
-gate record --url http://localhost:8000 --requests traffic.jsonl --out old-1.jsonl
-gate record --url http://localhost:8000 --requests traffic.jsonl --out old-2.jsonl
+llm-upgrade-gate record --url http://localhost:8000 --requests traffic.jsonl --out old-1.jsonl
+llm-upgrade-gate record --url http://localhost:8000 --requests traffic.jsonl --out old-2.jsonl
 
 # 2. Switch to the new setup and record once.
-gate record --url http://localhost:8000 --requests traffic.jsonl --out new.jsonl
+llm-upgrade-gate record --url http://localhost:8000 --requests traffic.jsonl --out new.jsonl
 
 # 3. Compare. No server is needed.
-gate compare --old old-1.jsonl --control old-2.jsonl --new new.jsonl
+llm-upgrade-gate compare --old old-1.jsonl --control old-2.jsonl --new new.jsonl
 ```
 
 Recording and comparing are separate so that old and new never need to run at the same time. One GPU is enough.
@@ -155,6 +155,6 @@ The main risk is that vLLM, AIPerf or inference-doctor adds response checks.
 
 ## Open decisions
 
-- [ ] Final name
+- [x] Final name: `llm-upgrade-gate`
 - [x] License: Apache-2.0
 - [x] Demo model and request set: Qwen2.5-1.5B-Instruct with 650 synthetic requests

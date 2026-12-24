@@ -52,7 +52,7 @@ fn record(test: &str, url: &str, requests: &str, extra: &[&str]) -> Run {
 
 fn record_in(dir: PathBuf, url: &str, extra: &[&str]) -> Run {
     let out = dir.join("out.jsonl");
-    let output = Command::new(env!("CARGO_BIN_EXE_gate"))
+    let output = Command::new(env!("CARGO_BIN_EXE_llm-upgrade-gate"))
         .args(["record", "--url", url, "--requests"])
         .arg(dir.join("requests.jsonl"))
         .arg("--out")

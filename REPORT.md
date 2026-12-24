@@ -4,11 +4,11 @@
 
 ## Summary
 
-Changing how an LLM is served can damage its responses without causing a single error. `gate` detects this by sending your own requests to the old and new setups and comparing the results statistically.
+Changing how an LLM is served can damage its responses without causing a single error. `llm-upgrade-gate` detects this by sending your own requests to the old and new setups and comparing the results statistically.
 
 It works on a real vLLM server. With an unchanged setup it gave PASS. With the wrong tool parser it gave FAIL: every tool call was lost, although the server reported success on all 650 requests. With a quantized model it gave INCONCLUSIVE, because the evidence was too thin.
 
-Version 1 is finished except for its name, its first CI run and its release.
+Version 1 is finished except for its first CI run and its release.
 
 ## The problem
 
@@ -17,7 +17,7 @@ Teams that host their own models regularly change the engine version, quantizati
 - **Damage can be silent.** The server still answers with HTTP 200. [PROJECT.md](PROJECT.md#why-it-should-exist) links to two public vLLM examples.
 - **Output varies anyway.** In the demo, about 30% of free-text answers differed between two runs of the *same* setup. A plain diff would flag them all.
 
-Existing tools cover speed, load or fixed benchmarks. `gate` focuses on whether your own requests still get correct responses.
+Existing tools cover speed, load or fixed benchmarks. `llm-upgrade-gate` focuses on whether your own requests still get correct responses.
 
 ## The approach
 
@@ -70,7 +70,7 @@ One suggested fix was rejected. Ignoring errors in the control run would have ma
 
 ## Limits
 
-**What `gate` cannot see**
+**What `llm-upgrade-gate` cannot see**
 - Fluent nonsense in plain chat, when a request has no expected answer, JSON format or tools
 - Tool arguments that are valid but wrong
 - Small regressions in small request sets
@@ -79,7 +79,7 @@ One suggested fix was rejected. Ignoring errors in the control run would have ma
 - The demo covers one small model, one server and synthetic requests. It says nothing about quantization in general.
 - SGLang formats are tested with a fake server, not a real one. HTTPS has not been tried.
 - The large public vLLM regressions were not reproduced, because they need far bigger GPUs.
-- No other team has used `gate` yet, so demand is unproven.
+- No other team has used `llm-upgrade-gate` yet, so demand is unproven.
 
 [ARCHITECTURE.md](ARCHITECTURE.md#known-limits) lists the technical limits.
 
@@ -89,15 +89,14 @@ One suggested fix was rejected. Ignoring errors in the control run would have ma
 |---|---|
 | M1. Record | Done |
 | M2. Compare | Done; both simulation targets met |
-| M3. Prove | Demo done; name, first CI run and release remain |
+| M3. Prove | Demo done; first CI run and release remain |
 | M4. Find which change caused a failure | Not started |
 
 All 24 tests pass on Windows. On Linux, the 20 tests that existed before the code-review fixes passed; the current version has not been run there yet.
 
 ## Next steps
 
-1. Choose a name, since `gate` is taken on crates.io.
-2. Publish the repository and get CI passing on Linux and Windows.
-3. Make the first release.
-4. Ask 10 teams that run vLLM what broke in their last upgrade. Their answers decide whether this grows beyond a portfolio project.
-5. Start M4, using what the demo taught.
+1. Publish the repository and get CI passing on Linux and Windows.
+2. Make the first release.
+3. Ask 10 teams that run vLLM what broke in their last upgrade. Their answers decide whether this grows beyond a portfolio project.
+4. Start M4, using what the demo taught.
