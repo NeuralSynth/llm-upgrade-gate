@@ -35,7 +35,7 @@ cargo test --locked
 
 ## Before you open a pull request
 
-Run the same checks as CI, which tests on Linux and Windows:
+Run the same checks as CI, which tests on Linux, Windows and macOS:
 
 ```bash
 cargo fmt --check

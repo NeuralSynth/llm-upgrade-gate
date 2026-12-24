@@ -17,7 +17,7 @@ same_tool_choice*    0.0%   80.0%   +80.0 (+75.0 to +84.2)       200  FAIL
 expected_answer      0.0%    0.0%   +0.0 (-1.3 to +1.3)          200  PASS
 ```
 
-**Status:** version 0.2.0. It has been tried on one real vLLM server and one real llama.cpp server so far.
+**Status:** version 0.2.1. It has been tried on one real vLLM server and one real llama.cpp server so far.
 
 > **Recordings contain your real prompts and responses. Do not commit or share them.** This repository ignores `*.jsonl` for that reason.
 
@@ -27,9 +27,9 @@ A [demo on vLLM](demo/README.md) with a small model gave PASS when nothing chang
 
 ## Install
 
-Download the Linux or Windows program (64-bit Intel or AMD) from the [latest release](https://github.com/NeuralSynth/llm-upgrade-gate/releases/latest) and unpack it. Linux needs Ubuntu 22.04, Debian 12 or newer.
+Download the program for Linux or Windows (64-bit Intel or AMD) or macOS (Apple silicon) from the [latest release](https://github.com/NeuralSynth/llm-upgrade-gate/releases/latest) and unpack it. Linux needs Ubuntu 22.04, Debian 12 or newer. If macOS refuses to open it, run `xattr -d com.apple.quarantine llm-upgrade-gate` in the unpacked folder.
 
-For releases after 0.2.0, you can check that a download was built from this repository with the [GitHub CLI](https://cli.github.com): `gh attestation verify <file> --repo NeuralSynth/llm-upgrade-gate`.
+From version 0.2.1, you can check that a download was built from this repository with the [GitHub CLI](https://cli.github.com): `gh attestation verify <file> --repo NeuralSynth/llm-upgrade-gate`.
 
 For other systems, build it with [Rust](https://rustup.rs):
 
