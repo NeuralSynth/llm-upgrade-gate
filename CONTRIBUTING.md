@@ -15,7 +15,7 @@ Bug reports, fixes and results from other LLM servers are all welcome.
 
 If a server's reply was misread, include the smallest made-up reply that shows it. If a verdict looks wrong, include the results table from `compare`, but not the example responses below it.
 
-**Security problems:** do not post the details. Open an issue asking for a private way to share them.
+**Security problems:** do not open an issue. [Report them privately](https://github.com/NeuralSynth/llm-upgrade-gate/security/advisories/new) instead.
 
 ## Suggest a feature
 
