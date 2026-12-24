@@ -45,7 +45,7 @@ The commands below assume you are in the unpacked folder. After `cargo install`,
 ./llm-upgrade-gate record --url http://localhost:8000 --requests traffic.jsonl --out old-1.jsonl
 ```
 
-`--concurrency` (default 8), `--timeout` (seconds, default 120) and `--label` are optional. If the server needs an API key, set `GATE_API_KEY`.
+`--concurrency` (default 8), `--timeout` (seconds, default 120) and `--label` are optional. If the server needs an API key, set `GATE_API_KEY`. Use one with 12 or more characters: a shorter key is saved if a reply repeats it.
 
 The request file has one JSON object per line:
 
@@ -80,6 +80,7 @@ What it cannot see:
 
 - **Fluent nonsense in plain chat.** Without an expected answer, a JSON format or tools, only completion and length are checked. The report counts these requests.
 - **Valid but wrong tool arguments,** unless you list the right ones in `expect_tools`.
+- **Failures that come in groups.** The verdict treats every request as separate evidence. If many failures come from one short outage or near-identical prompts, record again before trusting it.
 - **Small regressions.** With no failures at all, a PASS needs 133 requests per check. If many responses already fail, it needs far more to be sure.
 
 ## Good to know

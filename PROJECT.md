@@ -1,6 +1,6 @@
 # LLM Upgrade Gate: Project Specification
 
-**Applies to version 0.2.1 | Status: all version 1 requirements are implemented, with [one stated exception](#r7-quality)**
+**Applies to version 0.2.1 | Status: all version 1 requirements are implemented, with [two stated exceptions](#r7-quality)**
 
 `llm-upgrade-gate` is a command-line tool, written in Rust, for teams that host their own LLMs. It answers one question:
 
@@ -145,7 +145,8 @@ With no failures on either side, a PASS needs 133 applicable requests at a 2-poi
 
 ### R6. Security and privacy
 
-- Read the API key only from an environment variable, and never print or save it.
+- Read the API key only from an environment variable, and never print it.
+- Remove the key from saved errors. Also remove it from normal replies if it has 12 or more characters. A shorter key can be an ordinary word, so warn instead of changing a correct answer.
 - Send data only to the given URL. No telemetry.
 - Warn users that recordings contain real prompts and responses.
 - Treat model output as untrusted, and remove terminal control characters before printing it.
@@ -155,7 +156,7 @@ With no failures on either side, a PASS needs 133 applicable requests at a 2-poi
 - Support Linux, Windows and macOS, with formatting, lint and test checks in CI.
 - Run all tests without a GPU, using a fake server that can send bad JSON, wrong tools, errors, delays and split streams.
 - Check the interval code against independently computed values.
-- Meet these limits, each measured over 1,000 simulated comparisons:
+- Meet these limits, each measured over 1,000 simulated comparisons with independent failures:
 
 | Scenario | Limit | Met |
 |---|---|---|
@@ -163,7 +164,10 @@ With no failures on either side, a PASS needs 133 applicable requests at a 2-poi
 | Failures rise by 2.5 or 3 points | At most 5% PASS | Yes |
 | Failures rise by 10 points, with 500 requests | At least 95% FAIL | Only when up to 5% of responses already fail |
 
-**Exception:** with 10% of responses already failing, 78.5% of 10-point increases are caught with 500 requests, and 97.9% with 1,000.
+**Exceptions:**
+
+- With 10% of responses already failing, 78.5% of 10-point increases are caught with 500 requests, and 97.9% with 1,000.
+- When failures come in groups, the first two limits can be broken by a wide margin. See [BENCHMARKS.md](BENCHMARKS.md#failures-that-come-in-groups).
 
 ## 5. Validation
 
@@ -191,7 +195,7 @@ The public vLLM regressions in [section 1](#1-motivation) need models too large 
 | Milestone | Delivers | Done when | Status |
 |---|---|---|---|
 | **M1. Record** | R1, R2, R6 and the fake server | Recordings match what the fake server sent, including streamed tool calls | Done |
-| **M2. Compare** | R3, R4 and R5 | The simulation limits in R7 are met | Done, with the exception in R7 |
+| **M2. Compare** | R3, R4 and R5 | The simulation limits in R7 are met | Done, with the exceptions in R7 |
 | **M3. Prove** | Demos, documentation, CI and releases | Someone outside the project repeats the demo from its README | Awaiting an independent repeat |
 | **M4. Find the cause** | A report of which change introduced the failures | To be defined | Not started |
 

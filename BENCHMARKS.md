@@ -1,12 +1,13 @@
 # Benchmarks
 
-Measured on 2026-12-24 with version 0.2.0.
+Measured on 2026-12-24 with version 0.2.0. The simulations with [several regressions](#several-regressions-at-once), [one kind of request](#one-kind-of-request) and [grouped failures](#failures-that-come-in-groups) were added on 2026-12-25.
 
 | Question | Answer |
 |---|---|
 | How often does it raise a false alarm? | At most 1.6% of simulated comparisons; the limit is 5% |
 | How often does it catch a 10-point increase in failures? | 96.5% to 100% with 500 requests, if at most 5% already fail |
 | How often does a harmful change get PASS? | At most 3.3% of simulated comparisons, for increases of 2.5 points or more |
+| Do these hold when failures come in groups? | **No.** False alarms can go far above 5%; see [below](#failures-that-come-in-groups) |
 | How fast is `compare`? | 0.03 s for 650 requests, 1.7 s for 65,000 |
 
 These measure `llm-upgrade-gate`, not vLLM. The [vLLM timings](#timings-from-the-vllm-demo) come from one laptop and are not a performance comparison.
@@ -72,10 +73,54 @@ This is the minimum per check when nothing fails on either side. Any failure rai
 | 2 points (default) | 133 |
 | 5 points | 52 |
 
+### Several regressions at once
+
+Here every kind of failure rises by 10 points, not only cut-off responses.
+
+| Requests | Already failing | Caught |
+|---:|---:|---:|
+| 500 | 0% | 1,000 |
+| 500 | 5% | 1,000 |
+| 500 | 10% | 994 |
+
+This is easier to catch than one regression, because more checks can show it.
+
+### One kind of request
+
+The other tables use an even mix of requests. With only one kind, and nothing changed, false FAILs stay under the limit of 50.
+
+| Requests | Already failing | Only JSON | Only tools |
+|---:|---:|---:|---:|
+| 500 | 5% | 0 | 1 |
+| 500 | 10% | 0 | 4 |
+| 500 | 20% | 10 | 5 |
+
+### Failures that come in groups
+
+**The 5% limits do not hold here.** The method counts every request as separate evidence. If 10 similar requests always fail together, they are really one piece of evidence counted 10 times.
+
+These simulations are deliberately harsh: 500 requests in groups of the same kind, where each group fails completely or not at all, and separately in each recording. Real failures are usually only partly linked, so the effect should be smaller.
+
+| Group size | Already failing | False FAIL, nothing changed | Wrong PASS, 2.5 points worse | Caught, 10 points worse |
+|---:|---:|---:|---:|---:|
+| 1 (independent) | 0% | 0 | 4 | 1,000 |
+| 1 (independent) | 5% | 5 | 21 | 965 |
+| 5 | 0% | 0 | **82** | 994 |
+| 5 | 5% | **326** | **151** | 756 |
+| 10 | 0% | 0 | **286** | 965 |
+| 10 | 5% | **512** | **151** | 707 |
+| 25 | 0% | 0 | **586** | 866 |
+| 25 | 5% | **620** | **75** | 675 |
+
+Bold numbers break the limit of 50. To reduce the risk:
+
+- **Use varied requests,** not many copies of the same prompt.
+- **Look at the failures behind a FAIL.** If they come from one short outage or one kind of prompt, record again before trusting the verdict.
+
 ### What the simulations leave out
 
-- Failures are independent of each other. Real ones often come in groups, for example during an outage.
-- Only one kind of damage was simulated: more cut-off responses.
+- Failures that are only partly linked, and links between the old and new recordings
+- Damage that affects different kinds of request by different amounts
 
 ## Speed and memory of `compare`
 
@@ -114,9 +159,10 @@ The [demo README](demo/README.md#versions) lists the exact vLLM and model versio
 
 | Result | How |
 |---|---|
-| False alarms, wrong PASS verdicts, and 500 requests at 0, 2 and 5% | `cargo test --locked -- --nocapture compare` |
-| Other rows in "Catching real damage" | Add the sizes to `cases` in `ten_point_increase_is_caught` in `src/compare.rs`. The test then fails its 95% limit, as expected, but still prints the counts |
-| "Without sharing" columns | Also set `FAIL_Z` in `src/interval.rs` to `[Z; 6]` |
+| False alarms, wrong PASS verdicts, several regressions, one kind of request, and 500 requests at 0, 2 and 5% | `cargo test --locked -- --nocapture compare` |
+| Failures that come in groups | `cargo test --release --locked -- --ignored --nocapture grouped` |
+| Other rows in "Catching real damage" | Add the sizes to `cases` in the test `ten_point_increase_is_caught` in `src/compare.rs`. The test then fails its 95% limit, as expected, but still prints the counts |
+| "Without sharing" columns | Also set `FAIL_Z` in `src/interval.rs` to `[Z; 7]` |
 | Demo timings | Totals are in the `demo/*.txt` reports; first-token times are `ttft_ms` in the recordings |
 
 Machine: Intel Core i7-13650HX, 16 GB RAM, RTX 3050 6 GB laptop GPU, Windows 11, Rust 1.99.1.

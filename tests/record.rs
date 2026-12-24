@@ -51,6 +51,10 @@ fn record(test: &str, url: &str, requests: &str, extra: &[&str]) -> Run {
 }
 
 fn record_in(dir: PathBuf, url: &str, extra: &[&str]) -> Run {
+    record_with_key(dir, url, extra, KEY)
+}
+
+fn record_with_key(dir: PathBuf, url: &str, extra: &[&str], key: &str) -> Run {
     let out = dir.join("out.jsonl");
     let output = Command::new(env!("CARGO_BIN_EXE_llm-upgrade-gate"))
         .args(["record", "--url", url, "--requests"])
@@ -58,7 +62,7 @@ fn record_in(dir: PathBuf, url: &str, extra: &[&str]) -> Run {
         .arg("--out")
         .arg(&out)
         .args(extra)
-        .env("GATE_API_KEY", KEY)
+        .env("GATE_API_KEY", key)
         // Would send every request to a dead port if the proxy were used.
         .env("HTTP_PROXY", "http://127.0.0.1:9")
         .env_remove("NO_PROXY")
@@ -223,12 +227,24 @@ fn removes_a_key_echoed_in_a_successful_reply() {
     let server = FakeServer::start(|_, stream| {
         let echo = format!("Bearer {KEY}");
         let reply = json!({"choices": [{"message": {"content": echo, "tool_calls":
-            [{"id": "a", "function": {"name": "f", "arguments": echo}}]}, "finish_reason": "stop"}]});
+            [{"id": echo, "function": {"name": echo, "arguments": echo}}]}, "finish_reason": echo}]});
         respond(stream, 200, "", &reply.to_string());
     });
     let run = record("echo", &server.url, &line("a", chat("m")), &[]);
     assert_eq!(run.response("a")["text"], "Bearer [redacted]");
     assert!(!fs::read_to_string(&run.out).unwrap().contains(KEY));
+    assert!(!run.stderr().contains("fewer than 12"));
+}
+
+/// A short key can be an ordinary word, so removing it could change a correct answer.
+#[test]
+fn warns_that_a_short_key_is_not_removed_from_replies() {
+    let server = FakeServer::start(|_, stream| respond(stream, 200, "", OK));
+    let dir = folder("short-key");
+    fs::write(dir.join("requests.jsonl"), line("a", chat("m"))).unwrap();
+    let run = record_with_key(dir, &server.url, &[], "ok");
+    assert_eq!(run.response("a")["text"], "ok");
+    assert!(run.stderr().contains("fewer than 12"), "{}", run.stderr());
 }
 
 #[test]

@@ -108,7 +108,7 @@ A check is also INCONCLUSIVE when the old setup cannot serve as a reference: it 
 
 | Risk | What `llm-upgrade-gate` does |
 |---|---|
-| API key leaks | Reads it only from `GATE_API_KEY`. Removes it from saved errors, and from responses if it has 12 or more characters |
+| API key leaks | Reads it only from `GATE_API_KEY`. Removes it from saved errors, and from normal replies if it has 12 or more characters. Warns about shorter keys, which can be ordinary words |
 | Data sent elsewhere | Sends only to `--url`. Ignores proxies and redirects, and never fetches remote schemas |
 | Model output controlling the terminal | Strips control and text-reordering characters |
 | Tool calls doing something | Only inspects them, never runs them |
@@ -118,6 +118,7 @@ Recordings themselves are **not** encrypted or anonymised. They hold real prompt
 
 ## Known limits
 
+- **Grouped failures:** the statistics treat every request as separate evidence. When similar requests fail together, wrong verdicts become [much more common](BENCHMARKS.md#failures-that-come-in-groups).
 - **Memory:** `compare` loads all three recordings at once. [Measured use](BENCHMARKS.md#speed-and-memory-of-compare) is about 4 to 5 times their combined size for larger files.
 - **Unusual keys:** an API key containing quotes or backslashes may not be recognised, and so not removed, if a server repeats it in escaped form.
 - **Wide characters:** Chinese and similar text shifts the divider in side-by-side examples.

@@ -443,12 +443,53 @@ mod tests {
         response
     }
 
-    /// How many of 1,000 comparisons return `verdict`. Only the cut-off rate changes, by
-    /// `increase`. Mixed requests use six checks between them, and every check fails at `rate`.
-    /// Otherwise only cut-offs can fail, so nothing else holds back a wrong PASS.
-    fn count(verdict: Verdict, mixed: bool, requests: usize, rate: f64, increase: f64) -> usize {
+    /// One simulated situation. `Case::default()` is a plain mix of requests.
+    #[derive(Clone, Copy)]
+    struct Case {
+        requests: usize,
+        /// How often each check already fails.
+        rate: f64,
+        /// How much more often the new setup cuts responses off.
+        increase: f64,
+        /// Whether every other kind of failure rises by `increase` too.
+        all_rise: bool,
+        /// How many neighbouring requests share one outcome. 1 means failures are independent.
+        group: usize,
+        /// Kinds of request, in turn: 0 has an exact answer, 1 asks for JSON, 2 offers tools.
+        /// Empty means only cut-offs can fail, so nothing else holds back a wrong PASS.
+        kinds: &'static [usize],
+    }
+
+    impl Default for Case {
+        fn default() -> Self {
+            Self {
+                requests: 500,
+                rate: 0.0,
+                increase: 0.0,
+                all_rise: false,
+                group: 1,
+                kinds: &[0, 1, 2],
+            }
+        }
+    }
+
+    /// How many of 1,000 comparisons return `verdict`.
+    fn count(verdict: Verdict, case: Case) -> usize {
+        let Case {
+            requests,
+            rate,
+            increase,
+            group,
+            kinds,
+            ..
+        } = case;
+        let mixed = !kinds.is_empty();
         let other = if mixed { rate } else { 0.0 };
-        let kind = |index| if mixed { index % 3 } else { 0 };
+        let new_other = other + if case.all_rise { increase } else { 0.0 };
+        let kind = |index: usize| {
+            let kinds = if mixed { kinds } else { &[0] };
+            kinds[index / group % kinds.len()]
+        };
         let mut items: Vec<Item> = (0..requests)
             .map(|index| {
                 let body = match kind(index) {
@@ -471,23 +512,34 @@ mod tests {
         (0..1000)
             .filter(|run| {
                 let mut random = Random(*run);
-                for (index, item) in items.iter_mut().enumerate() {
-                    item.old = respond(kind(index), other, rate, &mut random);
-                    item.control = respond(kind(index), other, rate, &mut random);
-                    item.new = respond(kind(index), other, rate + increase, &mut random);
+                for (index, items) in items.chunks_mut(group).enumerate() {
+                    let kind = kind(index * group);
+                    let old = respond(kind, other, rate, &mut random);
+                    let control = respond(kind, other, rate, &mut random);
+                    let new = respond(kind, new_other, rate + increase, &mut random);
+                    for item in items {
+                        item.old = old.clone();
+                        item.control = control.clone();
+                        item.new = new.clone();
+                    }
                 }
                 compare(&items, 0.02).verdict == verdict
             })
             .count()
     }
 
-    /// Runs one simulation of mixed requests per thread and returns the FAIL count for each.
-    fn simulate(cases: &[(usize, f64)], increase: f64) -> Vec<usize> {
+    /// Runs `base` with each number of requests and failure rate, one per thread.
+    fn simulate(verdict: Verdict, cases: &[(usize, f64)], base: Case) -> Vec<usize> {
         std::thread::scope(|scope| {
             let threads: Vec<_> = cases
                 .iter()
                 .map(|&(requests, rate)| {
-                    scope.spawn(move || count(Verdict::Fail, true, requests, rate, increase))
+                    let case = Case {
+                        requests,
+                        rate,
+                        ..base
+                    };
+                    scope.spawn(move || count(verdict, case))
                 })
                 .collect();
             threads.into_iter().map(|t| t.join().unwrap()).collect()
@@ -505,7 +557,7 @@ mod tests {
             (60, 0.1),
             (60, 0.2),
         ];
-        let failed = simulate(&cases, 0.0);
+        let failed = simulate(Verdict::Fail, &cases, Case::default());
         println!("no change: {cases:?} -> {failed:?} of 1000 FAIL");
         assert!(failed.iter().all(|&f| f <= 50), "{cases:?} -> {failed:?}");
     }
@@ -514,7 +566,11 @@ mod tests {
     fn ten_point_increase_is_caught() {
         // With 10% already failing, only about 79% are caught: 500 requests are too few.
         let cases = [(500, 0.0), (500, 0.02), (500, 0.05)];
-        let failed = simulate(&cases, 0.1);
+        let base = Case {
+            increase: 0.1,
+            ..Case::default()
+        };
+        let failed = simulate(Verdict::Fail, &cases, base);
         println!("10 points worse: {cases:?} -> {failed:?} of 1000 FAIL");
         assert!(failed.iter().all(|&f| f >= 950), "{cases:?} -> {failed:?}");
     }
@@ -524,18 +580,75 @@ mod tests {
         let cases = [(133, 0.0), (500, 0.0), (500, 0.05), (500, 0.1)];
         // 2 points is exactly the margin, so only the larger increases are harmful.
         for (increase, limit) in [(0.02, 1000), (0.025, 50), (0.03, 50)] {
-            let passed = std::thread::scope(|scope| {
-                cases
-                    .map(|(requests, rate)| {
-                        scope.spawn(move || count(Verdict::Pass, false, requests, rate, increase))
-                    })
-                    .map(|thread| thread.join().unwrap())
-            });
+            let base = Case {
+                increase,
+                kinds: &[],
+                ..Case::default()
+            };
+            let passed = simulate(Verdict::Pass, &cases, base);
             println!("{increase} worse: {cases:?} -> {passed:?} of 1000 PASS");
             assert!(
                 passed.iter().all(|&p| p <= limit),
                 "{cases:?} -> {passed:?}"
             );
+        }
+    }
+
+    #[test]
+    fn several_regressions_at_once_are_caught() {
+        let cases = [(500, 0.0), (500, 0.05), (500, 0.1)];
+        let base = Case {
+            increase: 0.1,
+            all_rise: true,
+            ..Case::default()
+        };
+        let failed = simulate(Verdict::Fail, &cases, base);
+        println!("everything 10 points worse: {cases:?} -> {failed:?} of 1000 FAIL");
+        assert!(failed.iter().all(|&f| f >= 950), "{cases:?} -> {failed:?}");
+    }
+
+    #[test]
+    fn one_kind_of_request_rarely_fails() {
+        let cases = [(500, 0.05), (500, 0.1), (500, 0.2)];
+        for (name, kinds) in [("JSON", &[1]), ("tools", &[2])] {
+            let base = Case {
+                kinds,
+                ..Case::default()
+            };
+            let failed = simulate(Verdict::Fail, &cases, base);
+            println!("no change, only {name}: {cases:?} -> {failed:?} of 1000 FAIL");
+            assert!(failed.iter().all(|&f| f <= 50), "{cases:?} -> {failed:?}");
+        }
+    }
+
+    /// Prints the figures in BENCHMARKS.md. These break the 5% limits, which is a known limit of
+    /// the method: it treats every request as separate evidence.
+    #[test]
+    #[ignore = "measures a known limit, so there is nothing to pass"]
+    fn grouped_failures() {
+        let cases = [(500, 0.0), (500, 0.01), (500, 0.05), (500, 0.1)];
+        for group in [1, 5, 10, 25] {
+            let same = Case {
+                group,
+                ..Case::default()
+            };
+            let slightly_worse = Case {
+                increase: 0.025,
+                kinds: &[],
+                ..same
+            };
+            let much_worse = Case {
+                increase: 0.1,
+                ..same
+            };
+            for (name, verdict, base) in [
+                ("no change, FAIL", Verdict::Fail, same),
+                ("2.5 points worse, PASS", Verdict::Pass, slightly_worse),
+                ("10 points worse, FAIL", Verdict::Fail, much_worse),
+            ] {
+                let counts = simulate(verdict, &cases, base);
+                println!("groups of {group}, {name}: {cases:?} -> {counts:?} of 1000");
+            }
         }
     }
 

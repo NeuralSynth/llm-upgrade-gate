@@ -53,7 +53,7 @@ cargo test --locked
 - Request bodies are sent byte for byte.
 - Failed requests are saved, never retried.
 - Tool calls are never executed.
-- Data goes only to `--url`, and the API key is never printed or saved.
+- Data goes only to `--url`, and the API key is never printed. It is removed from everything saved, except that a key under 12 characters stays in normal replies, with a warning.
 - Text from a model or server is cleaned before it is printed.
 - Recordings made by earlier versions stay readable, or are refused with a clear message.
 - `report_version` goes up if a field in the `--json` report is removed or changes meaning.

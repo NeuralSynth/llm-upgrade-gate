@@ -17,6 +17,9 @@ use crate::requests::{self, ExpectedCall, Request};
 use crate::response::{Response, StreamReader, as_text};
 
 const KEY_VARIABLE: &str = "GATE_API_KEY";
+/// Local servers often use a word such as "token" as the key, which answers may contain. Shorter
+/// keys are removed only from errors.
+const SAFE_TO_REMOVE: usize = 12;
 /// Version 2 added `expect_tools`, which older programs would skip without saying so.
 pub const RECORDING_VERSION: u32 = 2;
 
@@ -76,6 +79,11 @@ struct Sender {
 pub async fn run(args: Args) -> Result<(), String> {
     let url = endpoint(&args.url)?;
     let key = std::env::var(KEY_VARIABLE).ok().filter(|k| !k.is_empty());
+    if key.as_ref().is_some_and(|k| k.len() < SAFE_TO_REMOVE) {
+        eprintln!(
+            "note: {KEY_VARIABLE} has fewer than {SAFE_TO_REMOVE} characters, so it will be saved if a normal reply repeats it"
+        );
+    }
     let sender = Arc::new(Sender {
         client: client(key.as_deref())?,
         url,
@@ -225,10 +233,11 @@ impl Sender {
         let Some(key) = &self.key else { return };
         let clean = |text: &mut String| *text = text.replace(key, "[redacted]");
         response.error.iter_mut().for_each(clean);
-        // Local servers often use a word such as "token" as the key, which answers may contain.
-        if key.len() >= 12 {
+        if key.len() >= SAFE_TO_REMOVE {
             clean(&mut response.text);
+            response.finish_reason.iter_mut().for_each(clean);
             for call in &mut response.tool_calls {
+                clean(&mut call.id);
                 clean(&mut call.name);
                 clean(&mut call.arguments);
             }

@@ -6,7 +6,7 @@
 
 Changing how a large language model is served can damage its responses without causing a single server error. `llm-upgrade-gate` detects this damage by sending the same requests to the old and new setups, applying seven correctness checks to each response, and comparing failure rates statistically. The result is PASS, FAIL or INCONCLUSIVE.
 
-On real vLLM and llama.cpp servers, the tool returned PASS when nothing changed and FAIL when a wrong setting removed all 160 tool calls, although every request returned HTTP 200. In 1,000 simulated comparisons per scenario, at most 1.6% raised a false alarm, and at most 3.3% passed a change that increased failures by 2.5 points or more.
+On real vLLM and llama.cpp servers, the tool returned PASS when nothing changed and FAIL when a wrong setting removed all 160 tool calls, although every request returned HTTP 200. In 1,000 simulated comparisons per scenario, with failures independent of each other, at most 1.6% raised a false alarm, and at most 3.3% passed a change that increased failures by 2.5 points or more. These error rates do not hold when failures come in groups.
 
 ## Contents
 
@@ -79,8 +79,11 @@ Each scenario was simulated 1,000 times at the default 2-point margin.
 | Wrong PASS when failures rise by 2.5 points or more | At most 5% | At most 3.3% |
 | Detection of a 10-point increase with 500 requests, up to 5% already failing | At least 95% | 96.5% to 100% |
 | The same, with 10% already failing | At least 95% | **78.5%: not met** |
+| Detection when every kind of failure rises by 10 points | At least 95% | 99.4% to 100% |
 
-With 10% already failing, 1,000 requests raise detection to 97.9%. For an increase only just above the margin, a wrong PASS can occur about 7% of the time with the fewest requests that can pass (133). Full tables are in [BENCHMARKS.md](BENCHMARKS.md).
+With 10% already failing, 1,000 requests raise detection to 97.9%. For an increase only just above the margin, a wrong PASS can occur about 7% of the time with the fewest requests that can pass (133).
+
+These results assume that failures are independent. In a harsh test where groups of five similar requests always failed together, false FAIL verdicts reached 33%. Full tables are in [BENCHMARKS.md](BENCHMARKS.md#failures-that-come-in-groups).
 
 ## 4. Defects found during development
 
@@ -94,7 +97,7 @@ With 10% already failing, 1,000 requests raise detection to 97.9%. For an increa
 | Tool calls in some SGLang and older vLLM formats were misread | Code review | Both formats are supported and tested |
 | Matching many expected tool calls could take a very long time | Code review | A faster matching method is used, with a test |
 | Part of the API key could be saved when a long error was shortened | Development | The key is removed before shortening |
-| The API key could be saved if a normal reply repeated it | Code review | Keys of 12 or more characters are removed from responses |
+| The API key could be saved if a normal reply repeated it | Code review | Keys of 12 or more characters are removed from every saved text field; shorter keys give a warning |
 
 One proposed change was rejected. Ignoring errors in the control run would have made lost tool calls easier to detect, but it raised false FAIL verdicts to as many as 319 in 1,000 simulations.
 
@@ -108,6 +111,7 @@ One proposed change was rejected. Ignoring errors in the control run would have 
 
 ### What the evidence does not establish
 
+- **Grouped failures.** The error rates were met only for independent failures. Outages and near-identical prompts can cause many more false verdicts.
 - **Generality.** The experiments cover one small model, two servers and synthetic requests. They support no general conclusion about quantization.
 - **Known public regressions.** The vLLM issues cited in the specification were not reproduced, because they need much larger GPUs.
 - **Other servers.** SGLang formats were tested only with a fake server. HTTPS was tried with a single request, but not with an LLM server.

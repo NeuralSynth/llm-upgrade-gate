@@ -6,7 +6,7 @@ Only the [latest release](https://github.com/NeuralSynth/llm-upgrade-gate/releas
 
 Examples of what to report:
 
-- The API key is printed or saved.
+- The API key is printed, or saved in a recording. One case is known: a key under 12 characters is kept if a normal reply repeats it, and the tool warns about this.
 - Data is sent anywhere other than `--url`.
 - A tool call from a response is executed.
 - Text from a model or server can control the terminal.
