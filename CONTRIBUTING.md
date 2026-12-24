@@ -85,6 +85,7 @@ For maintainers:
 2. Start the Release workflow by hand on `main`. This trial run builds the downloads but publishes nothing.
 3. Push a signed tag, such as `v0.3.0`. The workflow then creates a draft release.
 4. Check the draft's downloads, then publish it on GitHub.
+5. Run `cargo publish --locked` from the tagged commit. A version on crates.io can never be deleted.
 
 ## License
 

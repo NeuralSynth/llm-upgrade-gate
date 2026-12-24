@@ -1,6 +1,6 @@
 # LLM Upgrade Gate
 
-[![CI](https://github.com/NeuralSynth/llm-upgrade-gate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/NeuralSynth/llm-upgrade-gate/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/NeuralSynth/llm-upgrade-gate)](https://github.com/NeuralSynth/llm-upgrade-gate/releases/latest) [![License](https://img.shields.io/github/license/NeuralSynth/llm-upgrade-gate)](LICENSE)
+[![CI](https://github.com/NeuralSynth/llm-upgrade-gate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/NeuralSynth/llm-upgrade-gate/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/NeuralSynth/llm-upgrade-gate)](https://github.com/NeuralSynth/llm-upgrade-gate/releases/latest) [![crates.io](https://img.shields.io/crates/v/llm-upgrade-gate)](https://crates.io/crates/llm-upgrade-gate) [![License](https://img.shields.io/github/license/NeuralSynth/llm-upgrade-gate)](LICENSE)
 
 Answers one question for teams hosting their own LLMs: **after I change my serving setup, will my own requests still get equally good responses?**
 
@@ -31,10 +31,10 @@ Download the program for Linux or Windows (64-bit Intel or AMD) or macOS (Apple 
 
 From version 0.2.1, you can check that a download was built from this repository with the [GitHub CLI](https://cli.github.com): `gh attestation verify <file> --repo NeuralSynth/llm-upgrade-gate`.
 
-For other systems, build it with [Rust](https://rustup.rs):
+With [Rust](https://rustup.rs) and a C compiler, you can also install it from [crates.io](https://crates.io/crates/llm-upgrade-gate), including on other systems:
 
 ```bash
-cargo install --locked --git https://github.com/NeuralSynth/llm-upgrade-gate
+cargo install --locked llm-upgrade-gate
 ```
 
 The commands below assume you are in the unpacked folder. After `cargo install`, leave out the `./`.
