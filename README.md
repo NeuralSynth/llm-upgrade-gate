@@ -57,6 +57,13 @@ What it cannot see:
 - An interrupted recording keeps what had arrived. Delete it before recording to the same path again.
 - Data goes only to `--url`. Redirects and proxy settings are ignored.
 
+## Learn more
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): how it works and why
+- [REPORT.md](REPORT.md): the problem, results and limits
+- [BENCHMARKS.md](BENCHMARKS.md): verdict accuracy, speed and memory
+- [PROJECT.md](PROJECT.md): requirements and plan
+
 ## Develop
 
 `cargo test` needs no GPU or model. It uses a fake server in `tests/common/mod.rs`.
