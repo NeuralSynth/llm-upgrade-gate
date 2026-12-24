@@ -56,13 +56,14 @@ cargo test --locked
 - Data goes only to `--url`, and the API key is never printed or saved.
 - Text from a model or server is cleaned before it is printed.
 - Recordings made by earlier versions stay readable, or are refused with a clear message.
+- `report_version` goes up if a field in the `--json` report is removed or changes meaning.
 
 ## Changing a check or the verdict
 
 A small change here can cause false alarms. Along with the usual checks:
 
 1. Run `cargo test --locked -- --nocapture compare` and put the simulation counts from before and after in your pull request.
-2. Compare the demo recordings with `demo/old-1.jsonl` and `demo/old-2.jsonl`, as shown in the [demo README](demo/README.md#check-the-results-without-a-gpu). If a report in `demo/*.txt` changes, explain why.
+2. If the test `published_demo_reports_still_match` fails, your change alters a published result. Explain why, then regenerate the report as shown in the [demo README](demo/README.md#check-the-results-without-a-gpu).
 
 Do not loosen a simulation limit to make a test pass. The limits come from [PROJECT.md](PROJECT.md#r7-quality).
 

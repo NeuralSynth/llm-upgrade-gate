@@ -170,8 +170,8 @@ fn refuses_recordings_it_cannot_compare() {
     refuses("damaged or incomplete at response 3");
     change(good.replace("\"r2\"", "\"r1\""));
     refuses("no response for \"r2\"");
-    change(good.replace("\"gate_recording\":1", "\"gate_recording\":2"));
-    refuses("unsupported format version 2");
+    change(good.replace("\"gate_recording\":1", "\"gate_recording\":3"));
+    refuses("unsupported format version 3");
     change("hello".into());
     refuses("not an llm-upgrade-gate recording");
     fs::remove_file(dir.join("new")).unwrap();
@@ -197,57 +197,124 @@ fn refuses_recordings_it_cannot_compare() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("given twice"));
 }
 
+/// Records `out` from a server that always sends `reply`, using the file `requests`.
+fn record(dir: &Path, out: &str, reply: &Value) {
+    let _ = fs::remove_file(dir.join(out));
+    let reply = reply.to_string();
+    let server = FakeServer::start(move |_, stream| respond(stream, 200, "", &reply));
+    let status = Command::new(env!("CARGO_BIN_EXE_llm-upgrade-gate"))
+        .current_dir(dir)
+        .args(["record", "--requests", "requests", "--out", out, "--url"])
+        .arg(&server.url)
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+fn write_requests(dir: &Path, request: &Value) {
+    let mut request = request.clone();
+    let lines: String = (0..150)
+        .map(|index| {
+            request["id"] = json!(format!("r{index}"));
+            request.to_string() + "\n"
+        })
+        .collect();
+    fs::write(dir.join("requests"), lines).unwrap();
+}
+
+/// Compares, expects FAIL, and returns the names of the checks that failed.
+fn failed_checks(dir: &Path) -> Vec<String> {
+    let output = compare(dir, &["--json"]);
+    assert_eq!(code(&output), 1);
+    let report: Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(report["report_version"], 1);
+    let checks = report["checks"].as_array().unwrap().iter();
+    checks
+        .filter(|c| c["verdict"] == "FAIL")
+        .map(|c| c["name"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// A reply that calls `pay` once for each name.
+fn pay(names: &[&str]) -> Value {
+    let calls: Vec<_> = names
+        .iter()
+        .map(|to| {
+            json!({"id": "a", "function":
+                {"name": "pay", "arguments": json!({"to": to}).to_string()}})
+        })
+        .collect();
+    json!({"choices": [{"finish_reason": "tool_calls", "message": {"tool_calls": calls}}]})
+}
+
+fn pay_request() -> Value {
+    json!({"body": {"messages": [], "tools": [{"type": "function", "function": {"name": "pay",
+        "parameters": {"type": "object", "properties": {"to": {"type": "string"}},
+            "required": ["to"]}}}]}})
+}
+
 /// The whole workflow. With the wrong tool parser, a server returns tool calls as plain text.
 #[test]
 fn catches_a_wrong_tool_parser() {
     let dir = folder("parser");
-    let good = json!({"choices": [{"finish_reason": "tool_calls", "message": {"content": null,
-        "tool_calls": [{"id": "a", "function": {"name": "weather", "arguments": "{\"city\":\"Pune\"}"}}]}}]});
-    let bad = json!({"choices": [{"finish_reason": "stop", "message": {
-        "content": "<tool_call>{\"name\":\"weather\",\"arguments\":{\"city\":\"Pune\"}}</tool_call>"}}]});
-    let requests: String = (0..150)
-        .map(|index| {
-            let tools = json!([{"type": "function", "function": {"name": "weather", "parameters":
-                {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]}}}]);
-            json!({"id": format!("r{index}"), "body": {"messages": [], "tools": tools}}).to_string() + "\n"
-        })
-        .collect();
-    fs::write(dir.join("requests"), requests).unwrap();
-    let record = |out: &str, reply: &Value| {
-        let _ = fs::remove_file(dir.join(out));
-        let reply = reply.to_string();
-        let server = FakeServer::start(move |_, stream| respond(stream, 200, "", &reply));
-        let status = Command::new(env!("CARGO_BIN_EXE_llm-upgrade-gate"))
-            .current_dir(&dir)
-            .args([
-                "record",
-                "--requests",
-                "requests",
-                "--out",
-                out,
-                "--url",
-                &server.url,
-            ])
-            .status()
-            .unwrap();
-        assert!(status.success());
-    };
-    record("old", &good);
-    record("control", &good);
-    record("new", &good);
+    write_requests(&dir, &pay_request());
+    for out in ["old", "control", "new"] {
+        record(&dir, out, &pay(&["Asha"]));
+    }
     let output = compare(&dir, &[]);
     assert_eq!(code(&output), 0, "{}", stdout(&output));
 
-    record("new", &bad);
-    let output = compare(&dir, &["--json"]);
-    assert_eq!(code(&output), 1);
-    let report: Value = serde_json::from_str(&stdout(&output)).unwrap();
-    let failed: Vec<_> = report["checks"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|c| c["verdict"] == "FAIL")
-        .map(|c| c["name"].as_str().unwrap())
-        .collect();
-    assert_eq!(failed, ["same_tool_choice"]);
+    let text = "<tool_call>{\"name\":\"pay\",\"arguments\":{\"to\":\"Asha\"}}</tool_call>";
+    let bad = json!({"choices": [{"finish_reason": "stop", "message": {"content": text}}]});
+    record(&dir, "new", &bad);
+    assert_eq!(failed_checks(&dir), ["same_tool_choice"]);
+
+    record(&dir, "new", &pay(&["Asha", "Asha"]));
+    assert_eq!(failed_checks(&dir), ["same_tool_choice"], "paid twice");
+}
+
+/// Same tool, valid arguments, wrong value: only `expect_tools` can see this.
+#[test]
+fn catches_valid_but_wrong_tool_arguments() {
+    let dir = folder("arguments");
+    let mut request = pay_request();
+    request["expect_tools"] = json!([{"name": "pay", "arguments": {"to": "Asha"}}]);
+    write_requests(&dir, &request);
+    for (out, to) in [("old", "Asha"), ("control", "Asha"), ("new", "Bruno")] {
+        record(&dir, out, &pay(&[to]));
+    }
+    assert_eq!(failed_checks(&dir), ["expected_tools"]);
+}
+
+#[test]
+fn published_demo_reports_still_match() {
+    for (folder, names) in [
+        ("demo", ["no-change", "wrong-parser", "quantized"]),
+        (
+            "demo/llama-cpp",
+            ["no-change", "wrong-template", "quantized"],
+        ),
+    ] {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join(folder);
+        for name in names {
+            let output = Command::new(env!("CARGO_BIN_EXE_llm-upgrade-gate"))
+                .current_dir(&folder)
+                .args([
+                    "compare",
+                    "--old",
+                    "old-1.jsonl",
+                    "--control",
+                    "old-2.jsonl",
+                ])
+                .args(["--new", &format!("{name}.jsonl")])
+                .output()
+                .unwrap();
+            let published = fs::read_to_string(folder.join(format!("{name}.txt"))).unwrap();
+            assert!(
+                stdout(&output) == published,
+                "{name} in {}",
+                folder.display()
+            );
+        }
+    }
 }

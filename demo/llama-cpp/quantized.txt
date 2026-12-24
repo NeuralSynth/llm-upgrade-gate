@@ -1,0 +1,151 @@
+FAIL  (650 requests, up to 2 points more failures allowed)
+
+failure rate          old     new   increase (90% interval) requests  verdict
+completed            0.0%    1.5%   +1.5 (+0.9 to +2.6)          650  INCONCLUSIVE
+not_truncated        0.0%    0.2%   +0.2 (-0.3 to +0.7)          640  PASS
+valid_json           0.0%    0.0%   +0.0 (-1.3 to +1.3)          200  PASS
+valid_tool_call      0.0%    0.0%   +0.0 (-2.4 to +2.4)          108  INCONCLUSIVE
+same_tool_choice*    0.0%   47.5%   +47.5 (+41.8 to +53.3)       200  FAIL
+expected_answer      0.0%   88.0%   +88.0 (+83.7 to +91.3)       200  FAIL
+expected_tools       0.5%   49.0%   +48.5 (+42.7 to +54.3)       200  FAIL
+
+* "old" is the control run here: how often it picked different tools from the first run.
+Even with no failures, a check needs 133 requests to pass at this margin.
+50 of 650 requests had no content check: no expected answer, JSON format or tools.
+
+For information only, not part of the verdict:
+  Free text differs from old: control 31.0% of 290, new 91.4% of 279
+  Latency, median / p95: old 1010 / 1631 ms, control 1016 / 1571 ms, new 1115 / 1846 ms
+
+completed: 10 newly failing, showing 5
+
+  tool-015: no text and no tool call
+    old                                              | new
+    [tool call] get_weather {"city": "Pune"}         | (nothing)
+
+  tool-034: no text and no tool call
+    old                                              | new
+    I'm glad you enjoyed Lima! What can I assist you | (nothing)
+     with today?                                     |
+
+  tool-029: no text and no tool call
+    old                                              | new
+    You're welcome! It sounds like you had a great d | (nothing)
+    ay in Oslo. Is there anything specific you'd lik |
+    e to know about the weather or any other informa |
+    tion you require? I'm here to help with any ques |
+    tions you might have.                            |
+
+  tool-037: no text and no tool call
+    old                                              | new
+    [tool call] search_flights {"origin": "Oslo", "d | (nothing)
+    estination": "Quito"}                            |
+
+  tool-042: no text and no tool call
+    old                                              | new
+    [tool call] search_flights {"origin": "Cairo", " | (nothing)
+    destination": "Perth"}                           |
+
+not_truncated: 1 newly failing, showing 1
+
+  chat-627: stopped at the length limit
+    old                                              | new
+    Glaciers are giant ice masses that slowly move o | Dina, this is Dina. She's like a big, white, hum
+    ver land, formed from accumulated snow over many | p and snow machine. She's like a big, white, hum
+     years.                                          | p and snow machine that moves. It's like a big,
+                                                     | white, hump and snow machine that moves. It's li
+                                                     | ke a big, white, hump and snow machine that move
+                                                     | s. It's like a big, white, hump and snow machine
+                                                     |  that moves. It's like a big, white, hump and sn
+                                                     | ow machine that moves. It's like a big, white, h
+                                                     | ump and snow mac...
+
+same_tool_choice: 95 newly failing, showing 5
+
+  tool-004: called ["create_reminder", "create_reminder", "create_reminder"] instead of []
+    old                                              | new
+    Nice to hear that! Oslo is a beautiful city. Is  | [tool call] create_reminder {"title": "Update Os
+    there anything else you would like to know or di | lo weather information", "time": "2023-04-01 12:
+    scuss?                                           | 00"}
+                                                     | [tool call] create_reminder {"title": "Create re
+                                                     | minder about Oslo weather", "time": "2023-04-01
+                                                     | 12:00"}
+                                                     | [tool call] create_reminder {"title": "Set remin
+                                                     | der about Oslo weather", "time": "2023-04-01 12:
+                                                     | 00"}
+
+  tool-007: called ["create_reminder"] instead of ["search_flights"]
+    old                                              | new
+    [tool call] search_flights {"origin": "Pune", "d | [tool call] create_reminder {"title": "Reminder
+    estination": "Dakar"}                            | about your flight from Pune to Dakar", "time": "
+                                                     | flight"}
+
+  tool-002: called ["create_reminder"] instead of ["search_flights"]
+    old                                              | new
+    [tool call] search_flights {"origin": "Dakar", " | [tool call] create_reminder {"title": "Flight Re
+    destination": "Lima"}                            | minder", "time": "Flight"}
+
+  tool-008: called [] instead of ["create_reminder"]
+    old                                              | new
+    [tool call] create_reminder {"title": "Call Dina | {{"name": "create_reminder", "arguments": {"titl
+    ", "time": "6 pm"}                               | e": "Dina", "time": "6 PM"}}}}
+
+  tool-015: no text and no tool call
+    old                                              | new
+    [tool call] get_weather {"city": "Pune"}         | (nothing)
+
+expected_answer: 176 newly failing, showing 5
+
+  answer-401: expected "156"
+    old                                              | new
+    156                                              | 97 + 59 = 156
+
+  answer-402: expected "200"
+    old                                              | new
+    200                                              | 100
+
+  answer-403: expected "144"
+    old                                              | new
+    144                                              | 75
+
+  answer-404: expected "115"
+    old                                              | new
+    115                                              | 11
+
+  answer-405: expected "123"
+    old                                              | new
+    123                                              | 74 + 49 = 123
+
+expected_tools: 97 newly failing, showing 5
+
+  tool-004: expected no tool call
+    old                                              | new
+    Nice to hear that! Oslo is a beautiful city. Is  | [tool call] create_reminder {"title": "Update Os
+    there anything else you would like to know or di | lo weather information", "time": "2023-04-01 12:
+    scuss?                                           | 00"}
+                                                     | [tool call] create_reminder {"title": "Create re
+                                                     | minder about Oslo weather", "time": "2023-04-01
+                                                     | 12:00"}
+                                                     | [tool call] create_reminder {"title": "Set remin
+                                                     | der about Oslo weather", "time": "2023-04-01 12:
+                                                     | 00"}
+
+  tool-007: expected search_flights {"destination":"Dakar","origin":"Pune"}
+    old                                              | new
+    [tool call] search_flights {"origin": "Pune", "d | [tool call] create_reminder {"title": "Reminder
+    estination": "Dakar"}                            | about your flight from Pune to Dakar", "time": "
+                                                     | flight"}
+
+  tool-002: expected search_flights {"destination":"Lima","origin":"Dakar"}
+    old                                              | new
+    [tool call] search_flights {"origin": "Dakar", " | [tool call] create_reminder {"title": "Flight Re
+    destination": "Lima"}                            | minder", "time": "Flight"}
+
+  tool-008: expected create_reminder {}
+    old                                              | new
+    [tool call] create_reminder {"title": "Call Dina | {{"name": "create_reminder", "arguments": {"titl
+    ", "time": "6 pm"}                               | e": "Dina", "time": "6 PM"}}}}
+
+  tool-015: no text and no tool call
+    old                                              | new
+    [tool call] get_weather {"city": "Pune"}         | (nothing)

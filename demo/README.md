@@ -1,6 +1,6 @@
 # Demo
 
-Three changes to a real vLLM server, judged by `llm-upgrade-gate`. All requests are synthetic, so everything here is safe to publish.
+Three changes to a real vLLM server, judged by `llm-upgrade-gate`. All requests are synthetic, so everything here is safe to publish. There is also a [llama.cpp demo](llama-cpp/README.md).
 
 | New setup | Verdict | What happened |
 |---|---|---|

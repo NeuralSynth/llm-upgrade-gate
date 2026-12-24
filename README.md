@@ -2,13 +2,13 @@
 
 Answers one question for teams hosting their own LLMs: **after I change my serving setup, will my own requests still get equally good responses?**
 
-**Status:** version 0.1.0, the first release. It has been tried on one real vLLM server so far.
+**Status:** version 0.2.0. It has been tried on one real vLLM server and one real llama.cpp server so far.
 
 > **Recordings contain your real prompts and responses. Do not commit or share them.** This repository ignores `*.jsonl` for that reason.
 
 ## Does it work?
 
-A [demo on vLLM](demo/README.md) with a small model gave PASS when nothing changed and FAIL with the wrong tool parser. That parser raised no errors, yet lost every tool call and half the JSON answers. The recordings are included, so you can check the verdicts without a GPU.
+A [demo on vLLM](demo/README.md) with a small model gave PASS when nothing changed and FAIL with the wrong tool parser. That parser raised no errors, yet lost every tool call and half the JSON answers. The recordings are included, so you can check the verdicts without a GPU. A [second demo on llama.cpp](demo/llama-cpp/README.md) caught a wrong chat template the same way.
 
 ## Install
 
@@ -38,6 +38,7 @@ The request file has one JSON object per line:
 
 - `id` is unique and `body` is an OpenAI chat-completions request, sent exactly as written.
 - `expect` (optional) is the exact correct answer.
+- `expect_tools` (optional) lists the tool calls that must be made, in any order: `[{"name": "pay", "arguments": {"to": "Asha"}}]`. Only the arguments you list are compared, and `[]` means no tool should be called.
 - `at_ms` (optional) is when to send, in milliseconds. It is used only if every request has it.
 
 ## Compare
@@ -54,12 +55,12 @@ Record the old setup twice, so normal variation can be measured. Then switch to 
 | FAIL | 1 | At least one check got worse by more than the margin |
 | INCONCLUSIVE | 2 | Too few requests, or the old setup is too unstable or too broken to judge |
 
-It checks that responses complete, are not cut off, contain valid JSON and tool calls, pick the same tools as before, and match `expect`. Tool calls are never executed. `--json` prints the full report, **including your responses**.
+It checks that responses complete, are not cut off, contain valid JSON and tool calls, pick the same tools as before, and match `expect` and `expect_tools`. Tool calls are never executed. `--json` prints the full report, **including your responses**.
 
 What it cannot see:
 
-- **Fluent nonsense in plain chat.** Without `expect`, a JSON format or tools, only completion and length are checked. The report counts these requests.
-- **Valid but wrong tool arguments.** Only the tool names and argument schema are checked.
+- **Fluent nonsense in plain chat.** Without an expected answer, a JSON format or tools, only completion and length are checked. The report counts these requests.
+- **Valid but wrong tool arguments,** unless you list the right ones in `expect_tools`.
 - **Small regressions.** With no failures at all, a PASS needs 133 requests per check. If many responses already fail, it needs far more to be sure.
 
 ## Good to know

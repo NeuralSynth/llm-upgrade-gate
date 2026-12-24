@@ -41,7 +41,7 @@ Recording and comparing are separate so that old and new never need to run at th
 ## Version 1 requirements
 
 ### R1. Input
-- [x] Read JSONL, one request per line: `id` (unique), `body` (an OpenAI chat-completions request), and optional `at_ms` (send time) and `expect` (the exact correct answer).
+- [x] Read JSONL, one request per line: `id` (unique), `body` (an OpenAI chat-completions request), and optional `at_ms` (send time), `expect` (the exact correct answer) and `expect_tools` (the correct tool calls, added in 0.2.0).
 - [x] Check the whole file before sending anything. Report bad lines and duplicate IDs by line number.
 
 ### R2. Record
@@ -59,14 +59,15 @@ Each check gives pass, fail or not applicable for each response.
 
 | Check | Fails when | Applies to |
 |---|---|---|
-| `completed` | HTTP error, timeout, or no text and no tool call | Every request |
+| `completed` | HTTP error, timeout, no text and no tool call, a finish reason of `abort` or `error`, or a stream with no finish reason | Every request |
 | `not_truncated` | Finish reason is `length` | Completed responses |
 | `valid_json` | The response does not parse, or breaks the supplied schema | Requests that ask for JSON |
 | `valid_tool_call` | Unknown tool, arguments that do not parse, or arguments that break the tool's schema | Responses with tool calls |
-| `same_tool_choice` | The set of tools called differs from `old-1` | Requests that offer tools |
+| `same_tool_choice` | The tools called, or how many times, differ from `old-1` | Requests that offer tools |
 | `expected_answer` | The trimmed response differs from `expect` | Requests with `expect` |
+| `expected_tools` | The calls differ from `expect_tools`, in number, name or a listed argument | Requests with `expect_tools` |
 
-- [x] A response that did not complete also fails `valid_json`, `same_tool_choice` and `expected_answer` where they apply, so an outage cannot hide a regression.
+- [x] A response that did not complete also fails `valid_json`, `same_tool_choice`, `expected_answer` and `expected_tools` where they apply, so an outage cannot hide a regression.
 - [x] Tool calls are only inspected, **never executed**.
 - [x] Report how often free text differs from `old-1`, with the same figure for the control. This never affects the verdict: different wording is not necessarily worse.
 
@@ -91,7 +92,7 @@ For each check, compare the failure rates of `old-1` and `new` on the same reque
 - [x] Terminal summary: overall verdict, then each check's old rate, new rate, interval, sample size and verdict.
 - [x] Up to five newly failing requests per check, showing the old and new responses side by side.
 - [x] Median and p95 latency for each recording, marked as information only.
-- [x] `--json` for machine-readable output.
+- [x] `--json` for machine-readable output, with a version number (added in 0.2.0).
 - [x] Exit codes for CI: `0` PASS, `1` FAIL, `2` INCONCLUSIVE, `3` usage or file error.
 
 ### R6. Safety and privacy
@@ -106,6 +107,7 @@ For each check, compare the failure rates of `old-1` and `new` on the same reque
 - [x] Check the interval code against published or independently computed values.
 - [x] Simulate 1,000 comparisons with no real change: at most 5% may return FAIL overall.
 - [x] Simulate a 10-point increase in failures over 500 requests: at least 95% must return FAIL. Met when up to 5% of responses already fail; at 10% already failing, about 79% are caught.
+- [x] Simulate increases of 2.5 and 3 points, just above the 2-point margin: at most 5% may return PASS. Added in 0.2.0.
 
 ## Demo that proves it works
 
@@ -116,6 +118,7 @@ The two vLLM bugs above need a 70B model and an eight-GPU server, so they will n
 3. **Real change:** compare two vLLM versions or quantizations. Publish whatever it shows. **Result: INCONCLUSIVE** for a quantized model.
 
 - [x] Publish the request file, recordings, exact commands and versions for all three, using synthetic or openly licensed requests. Published in [demo](demo/README.md).
+- [x] Repeat the demo on a second server, llama.cpp. Added in 0.2.0: PASS with no change, FAIL with a wrong chat template, FAIL with a much smaller quantization.
 - [ ] Stretch goal: rent a GPU and reproduce a public vLLM regression.
 
 ## Build order

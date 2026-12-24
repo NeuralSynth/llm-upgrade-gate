@@ -1,18 +1,19 @@
 # Benchmarks
 
-Measured on 2026-12-24 with `llm-upgrade-gate` 0.1.0.
+Measured on 2026-12-24 with version 0.2.0.
 
 | Question | Answer |
 |---|---|
 | How often does it raise a false alarm? | At most 1.6% of simulated comparisons; the limit is 5% |
 | How often does it catch a 10-point increase in failures? | 96.5% to 100% with 500 requests, if at most 5% already fail |
-| How fast is `compare`? | 0.04 s for 650 requests, 2.7 s for 65,000 |
+| How often does a harmful change get PASS? | At most 3.3% of simulated comparisons, for increases of 2.5 points or more |
+| How fast is `compare`? | 0.03 s for 650 requests, 1.7 s for 65,000 |
 
 These measure `llm-upgrade-gate`, not vLLM. The [vLLM timings](#timings-from-the-vllm-demo) come from one laptop and are not a performance comparison.
 
 ## Verdict accuracy
 
-Each number is how many of 1,000 simulated comparisons returned FAIL. The simulated requests are a mix of JSON, tool and exact-answer requests that uses all six checks. The margin is 2 points and the random seeds are fixed, so the results repeat exactly.
+Each number is how many of 1,000 simulated comparisons returned FAIL, or PASS where the table says so. Except for wrong PASS verdicts, the simulated requests are a mix of JSON, tool and exact-answer requests that uses six of the seven checks (all but `expected_tools`). The margin is 2 points and the random seeds are fixed, so the results repeat exactly.
 
 ### False alarms
 
@@ -48,6 +49,19 @@ Here the new setup cuts off 10 points more responses, so FAIL is the right answe
 
 Fewer false alarms cost some sensitivity, most of all in small runs. **Use 500 or more requests, and 1,000 if about 10% of responses already fail.**
 
+### Wrong PASS verdicts
+
+Here the new setup cuts off more responses than the 2-point margin allows, so PASS is the wrong answer. To make this as hard as possible, nothing else can fail: any other failing check would only make PASS rarer.
+
+| Requests | Already failing | 2 points worse (at the margin) | 2.5 points worse | 3 points worse |
+|---:|---:|---:|---:|---:|
+| 133 | 0% | 71 | 33 | 22 |
+| 500 | 0% | 21 | 4 | 1 |
+| 500 | 5% | 38 | 21 | 10 |
+| 500 | 10% | 44 | 22 | 11 |
+
+An increase of exactly 2 points is allowed, so PASS is not wrong there. That column shows the worst case for an increase barely above the margin: about 7% with the fewest requests that can pass, slightly more than the 5% the method aims for. **PASS means the increase is very probably within the margin, not that nothing got worse.**
+
 ### Requests needed for a PASS
 
 This is the minimum per check when nothing fails on either side. Any failure raises it.
@@ -62,17 +76,16 @@ This is the minimum per check when nothing fails on either side. Any failure rai
 
 - Failures are independent of each other. Real ones often come in groups, for example during an outage.
 - Only one kind of damage was simulated: more cut-off responses.
-- How often `llm-upgrade-gate` gives a wrong PASS was not simulated.
 
 ## Speed and memory of `compare`
 
 | Requests | Three recordings, total | Time (median) | Peak memory |
 |---:|---:|---:|---:|
-| 650 | 1.6 MB | 0.035 s | 19 MB |
-| 6,500 | 16.3 MB | 0.26 s | 131 MB |
-| 65,000 | 163 MB | 2.7 s | **1.25 GB** |
+| 650 | 1.6 MB | 0.026 s | 15 MB |
+| 6,500 | 16.3 MB | 0.17 s | 75 MB |
+| 65,000 | 163 MB | 1.7 s | **0.69 GB** |
 
-Time grows in line with the number of requests. Memory is the limit to watch, at about 7 to 8 times the size of the recordings.
+Time grows in line with the number of requests. Memory is the limit to watch, at about 4 to 5 times the size of the recordings. Version 0.1.0 needed 1.25 GB for 65,000 requests.
 
 The larger files repeat the demo recordings (`old-1`, `old-2`, `no-change`) with new IDs. Times are medians of 5 runs, or 3 for the largest, after one warm-up run. The release program is 11 MB.
 
@@ -95,13 +108,13 @@ The [demo README](demo/README.md#versions) lists the exact vLLM and model versio
 ## Not measured
 
 - The highest request rate `record` can send, and the delay it adds itself
-- Speed and memory on Linux, or timings from servers other than vLLM
+- Speed and memory on Linux, or a fair speed comparison between servers
 
 ## Reproduce
 
 | Result | How |
 |---|---|
-| False alarms, and 500 requests at 0, 2 and 5% | `cargo test --locked -- --nocapture compare` |
+| False alarms, wrong PASS verdicts, and 500 requests at 0, 2 and 5% | `cargo test --locked -- --nocapture compare` |
 | Other rows in "Catching real damage" | Add the sizes to `cases` in `ten_point_increase_is_caught` in `src/compare.rs`. The test then fails its 95% limit, as expected, but still prints the counts |
 | "Without sharing" columns | Also set `FAIL_Z` in `src/interval.rs` to `[Z; 6]` |
 | Demo timings | Totals are in the `demo/*.txt` reports; first-token times are `ttft_ms` in the recordings |

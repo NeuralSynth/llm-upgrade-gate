@@ -1,12 +1,15 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::checks::{NAMES, Needs, Outcome, SAME_TOOL_CHOICE, completed};
+use crate::checks::{NAMES, Needs, Outcomes, SAME_TOOL_CHOICE, completed};
 use crate::interval::{self, Verdict};
+use crate::record::RECORDING_VERSION;
 use crate::report;
+use crate::requests::ExpectedCall;
 use crate::response::Response;
 
 const MAX_EXAMPLES: usize = 5;
@@ -45,10 +48,11 @@ struct Header {
 }
 
 #[derive(Deserialize)]
-struct Line {
+struct Line<Body> {
     id: String,
-    body: Value,
+    body: Body,
     expect: Option<String>,
+    expect_tools: Option<Vec<ExpectedCall>>,
     #[serde(flatten)]
     response: Response,
 }
@@ -65,6 +69,8 @@ pub struct Item {
 /// Rates, margins and intervals are fractions, so 0.02 is two percentage points.
 #[derive(Serialize)]
 pub struct Report<'a> {
+    /// Goes up when a field is removed or changes meaning, not when one is added.
+    pub report_version: u32,
     pub verdict: Verdict,
     pub margin: f64,
     pub requests: usize,
@@ -154,10 +160,11 @@ fn load(old: &Path, control: &Path, new: &Path) -> Result<Vec<Item>, String> {
             ));
         }
     }
-    let (hash, old_lines) = read(old)?;
+    let (hash, old_lines) = read::<Value>(old)?;
     let mut others = Vec::new();
     for path in [control, new] {
-        let (other_hash, lines) = read(path)?;
+        // The bodies are the same as in `old`, and take up most of the memory.
+        let (other_hash, lines) = read::<IgnoredAny>(path)?;
         if other_hash != hash {
             return Err(format!(
                 "{} and {} were made from different request files",
@@ -179,7 +186,7 @@ fn load(old: &Path, control: &Path, new: &Path) -> Result<Vec<Item>, String> {
             Ok(Item {
                 control: take(&mut others[0], &line.id)?,
                 new: take(&mut others[1], &line.id)?,
-                needs: Needs::new(&line.body, line.expect),
+                needs: Needs::new(&line.body, line.expect, line.expect_tools),
                 old: line.response,
                 id: line.id,
             })
@@ -187,7 +194,7 @@ fn load(old: &Path, control: &Path, new: &Path) -> Result<Vec<Item>, String> {
         .collect()
 }
 
-fn read(path: &Path) -> Result<(String, Vec<Line>), String> {
+fn read<Body: DeserializeOwned>(path: &Path) -> Result<(String, Vec<Line<Body>>), String> {
     let show = path.display();
     let bytes = std::fs::read(path).map_err(|e| format!("cannot read {show}: {e}"))?;
     let mut rows = bytes.split(|b| *b == b'\n').filter(|row| !row.is_empty());
@@ -195,13 +202,13 @@ fn read(path: &Path) -> Result<(String, Vec<Line>), String> {
         .next()
         .and_then(|row| serde_json::from_slice(row).ok())
         .ok_or_else(|| format!("{show} is not an llm-upgrade-gate recording"))?;
-    if header.gate_recording != 1 {
+    if !(1..=RECORDING_VERSION).contains(&header.gate_recording) {
         let version = header.gate_recording;
         return Err(format!("{show} uses unsupported format version {version}"));
     }
     let mut lines = Vec::new();
     for (index, row) in rows.enumerate() {
-        let line = serde_json::from_slice::<Line>(row).map_err(|e| {
+        let line = serde_json::from_slice(row).map_err(|e| {
             format!(
                 "{show} is damaged or incomplete at response {}: {e}",
                 index + 1
@@ -220,7 +227,7 @@ fn read(path: &Path) -> Result<(String, Vec<Line>), String> {
 }
 
 pub fn compare(items: &[Item], margin: f64) -> Report<'_> {
-    let outcomes: Vec<[[Outcome; 6]; 3]> = items
+    let outcomes: Vec<[Outcomes; 3]> = items
         .iter()
         .map(|i| [&i.old, &i.control, &i.new].map(|r| i.needs.check(r, &i.old)))
         .collect();
@@ -243,6 +250,7 @@ pub fn compare(items: &[Item], margin: f64) -> Report<'_> {
     };
     let count = |test: fn(&Needs) -> bool| items.iter().filter(|i| test(&i.needs)).count();
     Report {
+        report_version: 1,
         verdict,
         margin,
         requests: items.len(),
@@ -271,7 +279,7 @@ struct Pairs {
 }
 
 impl Pairs {
-    fn count(outcomes: &[[[Outcome; 6]; 3]], check: usize, before: usize, after: usize) -> Self {
+    fn count(outcomes: &[[Outcomes; 3]], check: usize, before: usize, after: usize) -> Self {
         let mut pairs = Self::default();
         for (index, runs) in outcomes.iter().enumerate() {
             let (Some(old), Some(new)) = (&runs[before][check], &runs[after][check]) else {
@@ -322,7 +330,7 @@ fn judge<'a>(
     check: usize,
     pairs: &Pairs,
     items: &'a [Item],
-    outcomes: &[[[Outcome; 6]; 3]],
+    outcomes: &[[Outcomes; 3]],
     margin: f64,
     applicable: usize,
 ) -> Check<'a> {
@@ -435,22 +443,25 @@ mod tests {
         response
     }
 
-    /// How many of 1,000 comparisons return FAIL. The requests between them use every check, and
-    /// only the cut-off rate changes, by `increase`.
-    fn failures(requests: usize, rate: f64, increase: f64) -> usize {
+    /// How many of 1,000 comparisons return `verdict`. Only the cut-off rate changes, by
+    /// `increase`. Mixed requests use six checks between them, and every check fails at `rate`.
+    /// Otherwise only cut-offs can fail, so nothing else holds back a wrong PASS.
+    fn count(verdict: Verdict, mixed: bool, requests: usize, rate: f64, increase: f64) -> usize {
+        let other = if mixed { rate } else { 0.0 };
+        let kind = |index| if mixed { index % 3 } else { 0 };
         let mut items: Vec<Item> = (0..requests)
             .map(|index| {
-                let body = match index % 3 {
+                let body = match kind(index) {
                     1 => json!({"response_format": {"type": "json_object"}}),
                     2 => {
                         json!({"tools": [{"function": {"name": "f"}}, {"function": {"name": "g"}}]})
                     }
                     _ => json!({}),
                 };
-                let expect = (index % 3 == 0).then(|| "{}".to_string());
+                let expect = (kind(index) == 0 && mixed).then(|| "{}".to_string());
                 Item {
                     id: index.to_string(),
-                    needs: Needs::new(&body, expect),
+                    needs: Needs::new(&body, expect, None),
                     old: Response::default(),
                     control: Response::default(),
                     new: Response::default(),
@@ -461,21 +472,23 @@ mod tests {
             .filter(|run| {
                 let mut random = Random(*run);
                 for (index, item) in items.iter_mut().enumerate() {
-                    item.old = respond(index % 3, rate, rate, &mut random);
-                    item.control = respond(index % 3, rate, rate, &mut random);
-                    item.new = respond(index % 3, rate, rate + increase, &mut random);
+                    item.old = respond(kind(index), other, rate, &mut random);
+                    item.control = respond(kind(index), other, rate, &mut random);
+                    item.new = respond(kind(index), other, rate + increase, &mut random);
                 }
-                compare(&items, 0.02).verdict == Verdict::Fail
+                compare(&items, 0.02).verdict == verdict
             })
             .count()
     }
 
-    /// Runs one simulation per thread and returns the FAIL count for each.
+    /// Runs one simulation of mixed requests per thread and returns the FAIL count for each.
     fn simulate(cases: &[(usize, f64)], increase: f64) -> Vec<usize> {
         std::thread::scope(|scope| {
             let threads: Vec<_> = cases
                 .iter()
-                .map(|&(requests, rate)| scope.spawn(move || failures(requests, rate, increase)))
+                .map(|&(requests, rate)| {
+                    scope.spawn(move || count(Verdict::Fail, true, requests, rate, increase))
+                })
                 .collect();
             threads.into_iter().map(|t| t.join().unwrap()).collect()
         })
@@ -504,6 +517,26 @@ mod tests {
         let failed = simulate(&cases, 0.1);
         println!("10 points worse: {cases:?} -> {failed:?} of 1000 FAIL");
         assert!(failed.iter().all(|&f| f >= 950), "{cases:?} -> {failed:?}");
+    }
+
+    #[test]
+    fn harmful_change_rarely_passes() {
+        let cases = [(133, 0.0), (500, 0.0), (500, 0.05), (500, 0.1)];
+        // 2 points is exactly the margin, so only the larger increases are harmful.
+        for (increase, limit) in [(0.02, 1000), (0.025, 50), (0.03, 50)] {
+            let passed = std::thread::scope(|scope| {
+                cases
+                    .map(|(requests, rate)| {
+                        scope.spawn(move || count(Verdict::Pass, false, requests, rate, increase))
+                    })
+                    .map(|thread| thread.join().unwrap())
+            });
+            println!("{increase} worse: {cases:?} -> {passed:?} of 1000 PASS");
+            assert!(
+                passed.iter().all(|&p| p <= limit),
+                "{cases:?} -> {passed:?}"
+            );
+        }
     }
 
     #[test]

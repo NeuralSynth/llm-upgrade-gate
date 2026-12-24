@@ -1,4 +1,7 @@
-"""Writes demo/requests.jsonl. All requests are synthetic and the output never varies."""
+"""Writes demo/requests.jsonl, and demo/llama-cpp/requests.jsonl with the expected tool calls added.
+
+All requests are synthetic and the output never varies.
+"""
 
 import json
 import random
@@ -7,6 +10,7 @@ from pathlib import Path
 MODEL = "demo"
 rng = random.Random(0)
 requests = []
+expected_calls = {}
 
 CITIES = ["Pune", "Oslo", "Lima", "Cairo", "Osaka", "Quito", "Turin", "Perth", "Dakar", "Hanoi"]
 NAMES = ["Asha", "Bruno", "Chen", "Dina", "Emeka", "Freya", "Goran", "Hana", "Ivan", "Jaya"]
@@ -51,14 +55,23 @@ PERSON = {
 # Tool calls. A few need no tool, so calling one is also a change in behaviour.
 for i in range(200):
     a, b = rng.sample(CITIES, 2)
+    amount, currency = rng.randrange(10, 900), rng.choice(["EUR", "INR", "JPY"])
     prompt = [
         f"What is the weather in {a} right now?",
-        f"Convert {rng.randrange(10, 900)} USD to {rng.choice(['EUR', 'INR', 'JPY'])}.",
+        f"Convert {amount} USD to {currency}.",
         f"Find me a flight from {a} to {b}.",
         f"Remind me to call {rng.choice(NAMES)} at {rng.randrange(1, 12)} pm.",
         f"Thanks, that is all for today. {a} was lovely.",
     ][i % 5]
     add("tool", prompt, stream=i % 2 == 0, tools=TOOLS, tool_choice="auto", temperature=0.7)
+    # The reminder's title and time can be worded in many right ways, so they are not checked.
+    expected_calls[requests[-1]["id"]] = [
+        [{"name": "get_weather", "arguments": {"city": a}}],
+        [{"name": "convert_currency", "arguments": {"amount": amount, "from": "USD", "to": currency}}],
+        [{"name": "search_flights", "arguments": {"origin": a, "destination": b}}],
+        [{"name": "create_reminder"}],
+        [],
+    ][i % 5]
 
 # Structured output.
 for i in range(200):
@@ -83,5 +96,14 @@ for i in range(50):
     topic = rng.choice(["tides", "yeast", "glaciers", "magnets", "compost", "rainbows"])
     add("chat", f"Explain {topic} to {rng.choice(NAMES)} in one sentence.", temperature=0.7)
 
-lines = "".join(json.dumps(r) + "\n" for r in requests)
-Path(__file__).with_name("requests.jsonl").write_bytes(lines.encode())
+
+def write(path, lines):
+    text = "".join(json.dumps(line) + "\n" for line in lines)
+    (Path(__file__).parent / path).write_bytes(text.encode())
+
+
+write("requests.jsonl", requests)
+for line in requests:
+    if line["id"] in expected_calls:
+        line["expect_tools"] = expected_calls[line["id"]]
+write("llama-cpp/requests.jsonl", requests)

@@ -4,4 +4,4 @@
 # Requests and recordings contain real prompts and responses.
 *.jsonl
 # The demo uses synthetic requests only, so its files are safe to publish.
-!demo/*.jsonl
+!demo/**/*.jsonl

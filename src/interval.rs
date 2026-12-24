@@ -1,11 +1,15 @@
 use serde::Serialize;
 
+use crate::checks::NAMES;
+
 /// 90% two-sided, so 5% on each side.
 pub const Z: f64 = 1.644_853_626_951_472_2;
 
-/// Limits for a FAIL when 1 to 6 checks apply: the 5% is shared between them. Without this,
-/// six chances of a false alarm push the overall rate past 5%.
-const FAIL_Z: [f64; 6] = [Z, 1.959_964, 2.128_045, 2.241_403, 2.326_348, 2.393_980];
+/// Limits for a FAIL when 1 to 7 checks apply: the 5% is shared between them. Without this,
+/// several chances of a false alarm push the overall rate past 5%.
+const FAIL_Z: [f64; NAMES.len()] = [
+    Z, 1.959_964, 2.128_045, 2.241_403, 2.326_348, 2.393_980, 2.449_998,
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "UPPERCASE")]

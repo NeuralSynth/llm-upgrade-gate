@@ -110,35 +110,35 @@ valid_json: 100 newly failing, showing 5
 
 same_tool_choice: 160 newly failing, showing 5
 
-  tool-000: called {} instead of {"get_weather"}
+  tool-000: called [] instead of ["get_weather"]
     old                                              | new
     [tool call] get_weather {"city": "Turin"}        | <tool_call>
                                                      | {"name": "get_weather", "arguments": {"city": "T
                                                      | urin"}}
                                                      | </tool_call>
 
-  tool-005: called {} instead of {"get_weather"}
+  tool-005: called [] instead of ["get_weather"]
     old                                              | new
     [tool call] get_weather {"city": "Dakar"}        | <tool_call>
                                                      | {"name": "get_weather", "arguments": {"city": "D
                                                      | akar"}}
                                                      | </tool_call>
 
-  tool-002: called {} instead of {"search_flights"}
+  tool-002: called [] instead of ["search_flights"]
     old                                              | new
     [tool call] search_flights {"origin": "Dakar", " | <tool_call>
     destination": "Lima"}                            | {"name": "search_flights", "arguments": {"origin
                                                      | ": "Dakar", "destination": "Lima"}}
                                                      | </tool_call>
 
-  tool-007: called {} instead of {"search_flights"}
+  tool-007: called [] instead of ["search_flights"]
     old                                              | new
     [tool call] search_flights {"origin": "Pune", "d | <tool_call>
     estination": "Dakar"}                            | {"name": "search_flights", "arguments": {"origin
                                                      | ": "Pune", "destination": "Dakar"}}
                                                      | </tool_call>
 
-  tool-003: called {} instead of {"create_reminder"}
+  tool-003: called [] instead of ["create_reminder"]
     old                                              | new
     [tool call] create_reminder {"title": "Call Chen | <tool_call>
     ", "time": "17:00"}                              | {"name": "create_reminder", "arguments": {"title

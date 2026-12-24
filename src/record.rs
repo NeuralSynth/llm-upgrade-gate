@@ -13,10 +13,12 @@ use serde_json::value::RawValue;
 use tokio::sync::{Semaphore, mpsc};
 use tokio::time::{sleep, timeout};
 
-use crate::requests::{self, Request};
+use crate::requests::{self, ExpectedCall, Request};
 use crate::response::{Response, StreamReader, as_text};
 
 const KEY_VARIABLE: &str = "GATE_API_KEY";
+/// Version 2 added `expect_tools`, which older programs would skip without saying so.
+pub const RECORDING_VERSION: u32 = 2;
 
 /// The API key is read from the GATE_API_KEY environment variable.
 #[derive(clap::Args)]
@@ -57,6 +59,7 @@ struct Line<'a> {
     id: &'a str,
     body: &'a RawValue,
     expect: Option<&'a str>,
+    expect_tools: Option<&'a [ExpectedCall]>,
     /// How long after `at_ms` the request was sent.
     late_ms: Option<u64>,
     #[serde(flatten)]
@@ -85,7 +88,7 @@ pub async fn run(args: Args) -> Result<(), String> {
     let show = args.out.display();
     let mut out = File::create_new(&args.out).map_err(|e| format!("cannot create {show}: {e}"))?;
     let header = Header {
-        gate_recording: 1,
+        gate_recording: RECORDING_VERSION,
         requests_sha256: &file.sha256,
         request_count: total,
         label: args.label.as_deref(),
@@ -102,6 +105,7 @@ pub async fn run(args: Args) -> Result<(), String> {
             id: &request.id,
             body: &request.body,
             expect: request.expect.as_deref(),
+            expect_tools: request.expect_tools.as_deref(),
             late_ms,
             response: &response,
         };
@@ -260,7 +264,7 @@ impl Sender {
                 response.ttft_ms = Some(millis(start.elapsed()));
             }
             if done {
-                return Ok(());
+                break;
             }
         }
         reader.finish(response)

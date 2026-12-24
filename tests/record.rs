@@ -136,7 +136,7 @@ fn records_plain_response_and_sends_body_unchanged() {
     let run = record("plain", &url, &requests, &["--label", "vllm 1"]);
 
     let lines = run.lines();
-    assert_eq!(lines[0]["gate_recording"], 1);
+    assert_eq!(lines[0]["gate_recording"], 2);
     assert_eq!(lines[0]["label"], "vllm 1");
     assert_eq!(lines[0]["request_count"], 1);
     assert_eq!(lines[0]["requests_sha256"].as_str().unwrap().len(), 64);
@@ -243,6 +243,8 @@ fn reports_every_bad_line_before_sending() {
         line("b", json!({"model": "m"})),
         line("c", two_choices),
         "{\"id\":\"d\",\"body\":{\"messages\":[]},\"at_sm\":5}\n".into(),
+        "{\"id\":\"e\",\"body\":{\"messages\":[]},\"expect_tools\":[{\"name\":\"pay\"}]}\n".into(),
+        "{\"id\":\"f\",\"body\":{\"messages\":[]},\"expect_tools\":[{\"name\":\"f\",\"args\":{}}]}\n".into(),
     ]
     .concat();
     let run = record("bad-lines", &server.url, &requests, &[]);
@@ -254,6 +256,8 @@ fn reports_every_bad_line_before_sending() {
         "line 4: body needs a `messages` array",
         "line 5: `n` above 1",
         "line 6: unknown field `at_sm`",
+        "line 7: `expect_tools` names \"pay\", which the request does not offer",
+        "line 8: unknown field `args`",
     ] {
         assert!(
             stderr.contains(expected),

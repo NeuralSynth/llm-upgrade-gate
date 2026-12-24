@@ -2,9 +2,9 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::path::Path;
 
-use serde::Deserialize;
-use serde_json::Value;
+use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
+use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
 #[derive(Deserialize)]
@@ -15,6 +15,17 @@ pub struct Request {
     pub body: Box<RawValue>,
     pub at_ms: Option<u64>,
     pub expect: Option<String>,
+    /// An empty list means no tool should be called.
+    pub expect_tools: Option<Vec<ExpectedCall>>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExpectedCall {
+    pub name: String,
+    /// Only the arguments listed here are compared.
+    #[serde(default)]
+    pub arguments: Map<String, Value>,
 }
 
 pub struct RequestFile {
@@ -77,6 +88,15 @@ fn parse(line: &[u8]) -> Result<Request, String> {
     }
     if body["n"].as_u64().is_some_and(|n| n > 1) {
         return Err("`n` above 1 is not supported".into());
+    }
+    for call in request.expect_tools.iter().flatten() {
+        let mut offered = body["tools"].as_array().into_iter().flatten();
+        if !offered.any(|tool| tool["function"]["name"] == *call.name) {
+            let name = &call.name;
+            return Err(format!(
+                "`expect_tools` names {name:?}, which the request does not offer"
+            ));
+        }
     }
     Ok(request)
 }

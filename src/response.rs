@@ -146,12 +146,13 @@ impl StreamReader {
         Ok(self.done)
     }
 
-    /// Call when the connection closes. Some servers never send `[DONE]`.
+    /// Call at the end. A finish reason is needed, because a server that fails partway can still
+    /// send `[DONE]`, and some servers never send it.
     pub fn finish(mut self, into: &mut Response) -> Result<(), String> {
         let line = std::mem::take(&mut self.line);
         self.end_line(&line, into)?;
         self.end_line(b"", into)?;
-        if self.done || into.finish_reason.is_some() {
+        if into.finish_reason.is_some() {
             Ok(())
         } else {
             Err("stream ended early".into())
@@ -263,6 +264,17 @@ mod tests {
         }
         let call = &response.tool_calls[0];
         assert_eq!((&*call.name, &*call.arguments), ("f", "{}"));
+    }
+
+    /// A server that fails partway can still say it is done.
+    #[test]
+    fn done_without_a_finish_reason_is_an_error() {
+        let (mut reader, mut response) = (StreamReader::default(), Response::default());
+        let stream =
+            b"data: {\"choices\":[{\"delta\":{\"content\":\"Half\"}}]}\n\ndata: [DONE]\n\n";
+        assert!(reader.read(stream, &mut response).unwrap());
+        assert!(reader.finish(&mut response).is_err());
+        assert_eq!(response.text, "Half");
     }
 
     #[test]

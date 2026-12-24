@@ -1,10 +1,10 @@
 [package]
 name = "llm-upgrade-gate"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Checks whether a change to your LLM serving setup made responses worse"
 license = "Apache-2.0"
-# Remove this line for the first release.
+# Remove this line to publish on crates.io.
 publish = false
 
 [dependencies]

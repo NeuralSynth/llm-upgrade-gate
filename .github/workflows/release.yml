@@ -32,15 +32,10 @@ jobs:
           grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
           test -f "docs/releases/$GITHUB_REF_NAME.md"
       - run: cargo build --release --locked
-      - name: Check the program against the published demo reports
+      - name: Check that the program works
         run: |
-          for name in no-change wrong-parser quantized; do
-            code=0
-            target/release/llm-upgrade-gate compare --old demo/old-1.jsonl \
-              --control demo/old-2.jsonl --new "demo/$name.jsonl" >report.txt || code=$?
-            echo "$name: exit code $code"
-            cmp report.txt "demo/$name.txt"
-          done
+          target/release/llm-upgrade-gate compare --old demo/old-1.jsonl \
+            --control demo/old-2.jsonl --new demo/no-change.jsonl | cmp - demo/no-change.txt
       - name: Package
         run: |
           name="llm-upgrade-gate-$TARGET"
@@ -51,9 +46,18 @@ jobs:
           jq -r '.packages[] | select(.source) | [.name, .version, .license, (.manifest_path | gsub("\\\\"; "/"))] | @tsv' metadata.json |
             tr -d '\r' | while IFS=$'\t' read -r crate version license manifest; do
               printf '\n===== %s %s (%s) =====\n' "$crate" "$version" "$license"
-              find "$(dirname "$manifest")" -maxdepth 1 -type f \
-                \( -iname 'licen[sc]e*' -o -iname 'copying*' -o -iname 'notice*' \) -exec cat {} +
+              texts=$(find "$(dirname "$manifest")" -maxdepth 1 -type f \
+                \( -iname 'licen[sc]e*' -o -iname 'copying*' -o -iname 'notice*' \) -exec cat {} +)
+              if [ -n "$texts" ]; then
+                echo "$texts"
+              elif grep -qw -- "$crate" .github/missing-licenses.txt; then
+                echo "See the end of this file."
+              else
+                echo "$crate has no licence file. Add its text to .github/missing-licenses.txt." >&2
+                exit 1
+              fi
             done >"$name/THIRD-PARTY-LICENSES.txt"
+          cat .github/missing-licenses.txt >>"$name/THIRD-PARTY-LICENSES.txt"
           if [ "$RUNNER_OS" = Windows ]; then
             cp target/release/llm-upgrade-gate.exe "$name"
             7z a "$name.zip" "$name"
