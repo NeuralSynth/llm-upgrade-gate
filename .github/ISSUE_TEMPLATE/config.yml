@@ -1,0 +1,10 @@
+contact_links:
+  - name: Ask a question
+    url: https://github.com/NeuralSynth/llm-upgrade-gate/discussions/categories/q-a
+    about: Get help with using the tool
+  - name: Tell us how your upgrade went
+    url: https://github.com/NeuralSynth/llm-upgrade-gate/discussions/categories/show-and-tell
+    about: Share what broke, or what didn't. Please don't post real recordings.
+  - name: Report a security problem
+    url: https://github.com/NeuralSynth/llm-upgrade-gate/security/advisories/new
+    about: Report it privately, not in an issue

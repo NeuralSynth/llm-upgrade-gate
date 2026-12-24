@@ -1,0 +1,35 @@
+name: Report a problem
+description: Something failed, a reply was misread, or a verdict looks wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never post real recordings.** They contain real prompts and responses. Use made-up requests, and check logs for API keys and private addresses.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened, and what did you expect?
+      description: If a verdict looks wrong, include the results table from `compare`, but not the example responses below it.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce it?
+      description: The command you ran. If a reply was misread, add the smallest made-up reply that shows it.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version and operating system
+      description: The output of `llm-upgrade-gate --version`
+      placeholder: llm-upgrade-gate 0.2.0, Ubuntu 24.04
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: LLM server and version
+      placeholder: vLLM 0.35.0

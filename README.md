@@ -1,6 +1,21 @@
 # LLM Upgrade Gate
 
+[![CI](https://github.com/NeuralSynth/llm-upgrade-gate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/NeuralSynth/llm-upgrade-gate/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/NeuralSynth/llm-upgrade-gate)](https://github.com/NeuralSynth/llm-upgrade-gate/releases/latest) [![License](https://img.shields.io/github/license/NeuralSynth/llm-upgrade-gate)](LICENSE)
+
 Answers one question for teams hosting their own LLMs: **after I change my serving setup, will my own requests still get equally good responses?**
+
+It replays your requests against the old and new setups and compares the responses. Here, a vLLM server was given the wrong tool parser. Every request still returned HTTP 200:
+
+```
+FAIL  (650 requests, up to 2 points more failures allowed)
+
+failure rate          old     new   increase (90% interval) requests  verdict
+completed            0.0%   15.4%   +15.4 (+13.2 to +17.9)       650  FAIL
+not_truncated        0.0%    0.0%   +0.0 (-0.5 to +0.5)          550  PASS
+valid_json           0.0%   50.0%   +50.0 (+44.2 to +55.8)       200  FAIL
+same_tool_choice*    0.0%   80.0%   +80.0 (+75.0 to +84.2)       200  FAIL
+expected_answer      0.0%    0.0%   +0.0 (-1.3 to +1.3)          200  PASS
+```
 
 **Status:** version 0.2.0. It has been tried on one real vLLM server and one real llama.cpp server so far.
 
@@ -59,6 +74,8 @@ Record the old setup twice, so normal variation can be measured. Then switch to 
 
 It checks that responses complete, are not cut off, contain valid JSON and tool calls, pick the same tools as before, and match `expect` and `expect_tools`. Tool calls are never executed. `--json` prints the full report, **including your responses**.
 
+**In CI,** run both commands as steps: the job fails on FAIL and INCONCLUSIVE, because their exit codes are not 0. Keep the job logs private, since `compare` prints some of your responses.
+
 What it cannot see:
 
 - **Fluent nonsense in plain chat.** Without an expected answer, a JSON format or tools, only completion and length are checked. The report counts these requests.
@@ -78,9 +95,11 @@ What it cannot see:
 - [BENCHMARKS.md](BENCHMARKS.md): verdict accuracy, speed and memory
 - [PROJECT.md](PROJECT.md): requirements and plan
 
-## Develop
+## Get help and contribute
 
-`cargo test` needs no GPU or model. It uses a fake server in `tests/common/mod.rs`. See [CONTRIBUTING.md](CONTRIBUTING.md) to report a problem or send a change.
+Ask questions in [Discussions](https://github.com/NeuralSynth/llm-upgrade-gate/discussions). **Stories about upgrades that broke your responses are especially useful,** even if this tool would have missed the problem.
+
+`cargo test` needs no GPU or model. It uses a fake server in `tests/common/mod.rs`. See [CONTRIBUTING.md](CONTRIBUTING.md) to report a problem or send a change, and [SECURITY.md](SECURITY.md) for security problems. Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

@@ -6,7 +6,7 @@ Bug reports, fixes and results from other LLM servers are all welcome.
 
 ## Report a problem
 
-[Open an issue](https://github.com/NeuralSynth/llm-upgrade-gate/issues) with:
+[Open an issue](https://github.com/NeuralSynth/llm-upgrade-gate/issues/new/choose) with:
 
 - the output of `llm-upgrade-gate --version`, and your operating system
 - the server and its version, such as vLLM 0.35.0
@@ -76,6 +76,15 @@ fix: handle tool calls without an index
 ```
 
 Use `feat`, `fix`, `docs`, `test`, `refactor`, `ci` or `chore`.
+
+## Making a release
+
+For maintainers:
+
+1. Update the version in `Cargo.toml` and `Cargo.lock`, and write `docs/releases/v<version>.md`.
+2. Start the Release workflow by hand on `main`. This trial run builds the downloads but publishes nothing.
+3. Push a signed tag, such as `v0.3.0`. The workflow then creates a draft release.
+4. Check the draft's downloads, then publish it on GitHub.
 
 ## License
 

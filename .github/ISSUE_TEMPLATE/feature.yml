@@ -1,0 +1,19 @@
+name: Suggest a feature
+description: Something the tool should do or catch
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check [what is out of scope](https://github.com/NeuralSynth/llm-upgrade-gate/blob/main/PROJECT.md#not-in-version-1) first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem did you run into?
+      description: A real example helps most, such as a change that broke your responses and how you found out.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like the tool to do?
