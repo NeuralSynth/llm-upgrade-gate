@@ -77,7 +77,7 @@ What it cannot see:
 
 ## Develop
 
-`cargo test` needs no GPU or model. It uses a fake server in `tests/common/mod.rs`.
+`cargo test` needs no GPU or model. It uses a fake server in `tests/common/mod.rs`. See [CONTRIBUTING.md](CONTRIBUTING.md) to report a problem or send a change.
 
 ## License
 
