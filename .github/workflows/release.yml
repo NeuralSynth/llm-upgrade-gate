@@ -1,0 +1,89 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch: # Trial run: builds the downloads but creates no release.
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          # An old Ubuntu, because the program needs a glibc at least as new as the one it was built with.
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          # Static, so users do not need the Visual C++ runtime.
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            rustflags: -C target-feature=+crt-static
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUSTFLAGS: ${{ matrix.rustflags }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the tag against the version and notes
+        if: github.ref_type == 'tag'
+        run: |
+          grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+          test -f "docs/releases/$GITHUB_REF_NAME.md"
+      - run: cargo build --release --locked
+      - name: Check the program against the published demo reports
+        run: |
+          for name in no-change wrong-parser quantized; do
+            code=0
+            target/release/llm-upgrade-gate compare --old demo/old-1.jsonl \
+              --control demo/old-2.jsonl --new "demo/$name.jsonl" >report.txt || code=$?
+            echo "$name: exit code $code"
+            cmp report.txt "demo/$name.txt"
+          done
+      - name: Package
+        run: |
+          name="llm-upgrade-gate-$TARGET"
+          mkdir "$name"
+          cp README.md LICENSE "$name"
+          # The licences of the libraries built into the program must travel with it.
+          cargo metadata --locked --format-version 1 --filter-platform "$TARGET" >metadata.json
+          jq -r '.packages[] | select(.source) | [.name, .version, .license, (.manifest_path | gsub("\\\\"; "/"))] | @tsv' metadata.json |
+            tr -d '\r' | while IFS=$'\t' read -r crate version license manifest; do
+              printf '\n===== %s %s (%s) =====\n' "$crate" "$version" "$license"
+              find "$(dirname "$manifest")" -maxdepth 1 -type f \
+                \( -iname 'licen[sc]e*' -o -iname 'copying*' -o -iname 'notice*' \) -exec cat {} +
+            done >"$name/THIRD-PARTY-LICENSES.txt"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp target/release/llm-upgrade-gate.exe "$name"
+            7z a "$name.zip" "$name"
+          else
+            cp target/release/llm-upgrade-gate "$name"
+            tar -czf "$name.tar.gz" "$name"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            *.zip
+            *.tar.gz
+          if-no-files-found: error
+
+  draft:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: downloads
+          merge-multiple: true
+      # A draft is visible only to maintainers until someone publishes it on GitHub.
+      - run: >
+          gh release create "$GITHUB_REF_NAME" downloads/* --draft --verify-tag
+          --title "$GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
+        env:
+          GH_TOKEN: ${{ github.token }}
