@@ -1,112 +1,136 @@
-# Project report
+# LLM Upgrade Gate: Technical Report
 
-**LLM Upgrade Gate, 24 December 2026**
+**Version 0.2.1 | 25 December 2026** | [Repository](https://github.com/NeuralSynth/llm-upgrade-gate) | [Latest release](https://github.com/NeuralSynth/llm-upgrade-gate/releases/latest)
 
-## Summary
+## Abstract
 
-Changing how an LLM is served can damage its responses without causing a single error. `llm-upgrade-gate` detects this by sending your own requests to the old and new setups and comparing the results statistically.
+Changing how a large language model is served can damage its responses without causing a single server error. `llm-upgrade-gate` detects this damage by sending the same requests to the old and new setups, applying seven correctness checks to each response, and comparing failure rates statistically. The result is PASS, FAIL or INCONCLUSIVE.
 
-It works on a real vLLM server. With an unchanged setup it gave PASS. With the wrong tool parser it gave FAIL: every tool call was lost, although the server reported success on all 650 requests. With a quantized model it gave INCONCLUSIVE, because the evidence was too thin.
+On real vLLM and llama.cpp servers, the tool returned PASS when nothing changed and FAIL when a wrong setting removed all 160 tool calls, although every request returned HTTP 200. In 1,000 simulated comparisons per scenario, at most 1.6% raised a false alarm, and at most 3.3% passed a change that increased failures by 2.5 points or more.
 
-The first version, [0.1.0](https://github.com/NeuralSynth/llm-upgrade-gate/releases/tag/v0.1.0), is released for Linux and Windows. Version 0.2.0 adds expected tool calls, a second real server (llama.cpp) and a measurement of wrong PASS verdicts.
+## Contents
 
-## The problem
+1. [Background](#1-background)
+2. [Method](#2-method)
+3. [Evaluation](#3-evaluation)
+4. [Defects found during development](#4-defects-found-during-development)
+5. [Limitations](#5-limitations)
+6. [Status and future work](#6-status-and-future-work)
+7. [Reproducing the results](#7-reproducing-the-results)
 
-Teams that host their own models regularly change the engine version, quantization, chat template, tool parser or serving flags. Two things make these changes hard to check:
+## 1. Background
 
-- **Damage can be silent.** The server still answers with HTTP 200. [PROJECT.md](PROJECT.md#why-it-should-exist) links to two public vLLM examples.
-- **Output varies anyway.** In the demo, about 30% of free-text answers differed between two runs of the *same* setup. A plain diff would flag them all.
+Teams that host their own models regularly change the engine version, quantization, chat template, tool parser or serving flags. Two properties make these changes hard to verify:
 
-Existing tools cover speed, load or fixed benchmarks. `llm-upgrade-gate` focuses on whether your own requests still get correct responses.
+- **Damage can be silent.** The server continues to answer with HTTP 200, so normal monitoring sees nothing wrong. The [project specification](PROJECT.md#1-motivation) links to two public vLLM examples.
+- **Output varies between identical runs.** In the vLLM demo, about 30% of free-text answers differed between two runs of the same setup. A plain text comparison would flag them all.
 
-## The approach
+Existing tools measure speed, generate load or run fixed benchmarks. This project addresses a different question: whether a team's own requests still receive correct responses.
 
-1. Record the old setup twice, to measure normal variation.
-2. Record the new setup once.
-3. Compare them with seven checks: the response completed, was not cut off, has valid JSON, has valid tool calls, picked the same tools, gave the expected answer, and made the expected tool calls.
-4. Give PASS or FAIL only when the evidence is strong enough, and INCONCLUSIVE otherwise.
+## 2. Method
 
-[ARCHITECTURE.md](ARCHITECTURE.md) explains the design and the statistics.
+1. **Record the old setup twice.** The second run is a control that measures normal variation.
+2. **Record the new setup once,** using the same requests.
+3. **Apply seven checks** to every response where they are relevant.
+4. **Compare failure rates** on paired requests, using a 90% confidence interval for the increase.
 
-## Results
-
-### On a real server
-
-650 synthetic requests to Qwen2.5-1.5B-Instruct on vLLM 0.35.0, with a 6 GB laptop GPU:
-
-| New setup | Verdict | Finding |
-|---|---|---|
-| Nothing changed | **PASS** | No new failures |
-| Wrong tool parser | **FAIL** | All 160 tool calls lost; 100 of 200 JSON answers empty |
-| Quantized model (AWQ) | **INCONCLUSIVE** | 6 of 200 sums became wrong: 3.0%, 90% interval 1.6% to 5.7% |
-
-- **The parser failure was invisible to normal monitoring.** Status codes and finish reasons looked normal, and median latency even improved.
-- **Streaming mattered.** The JSON answers were empty only when streamed. Testing without streaming would have missed it.
-- **INCONCLUSIVE is a useful answer.** The quantized model is probably worse at arithmetic, but 200 sums cannot show that the increase is above the allowed 2 points.
-
-The [demo](demo/README.md) has the recordings, commands and versions.
-
-The same requests on llama.cpp, with the right tool calls listed:
-
-| New setup | Verdict | Finding |
-|---|---|---|
-| Nothing changed | **PASS** | No new failures |
-| Wrong chat template | **FAIL** | All 160 tool calls lost, again with no server error |
-| Quantized from Q8 to Q2 | **FAIL** | 49% of tool requests and 88% of sums went wrong |
-
-### In simulation
-
-| Target | Result |
+| Check | Question |
 |---|---|
-| At most 5% false alarms when nothing changed | 1.6% in the worst case |
-| At most 5% wrong PASS verdicts when failures rise by 2.5 points or more | 3.3% in the worst case |
-| Catch at least 95% of 10-point increases with 500 requests | 96.5% to 100%, if at most 5% already fail |
+| `completed` | Did a whole, usable response arrive? |
+| `not_truncated` | Did it finish without reaching the length limit? |
+| `valid_json` | Is requested JSON valid, and does it match its schema? |
+| `valid_tool_call` | Do tool calls name a real tool, with valid arguments? |
+| `same_tool_choice` | Were the same tools called, the same number of times? |
+| `expected_answer` | Does the response match the known answer? |
+| `expected_tools` | Were the known correct tool calls made? |
 
-At 10% already failing, only 78.5% are caught with 500 requests; 1,000 requests raise that to 97.9%. [BENCHMARKS.md](BENCHMARKS.md) has the full tables.
+By default, an increase of up to 2 percentage points is allowed. PASS and FAIL require strong evidence that the increase is within or above that margin; anything else is INCONCLUSIVE. The statistics are explained in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## What testing changed
+## 3. Evaluation
 
-| Problem found | Found by | Change |
+### 3.1 Real servers
+
+Both experiments used the same 650 synthetic requests, Qwen2.5-1.5B-Instruct and a laptop GPU with 6 GB of memory.
+
+| Server | Change | Verdict | Finding |
+|---|---|---|---|
+| vLLM 0.35.0 | None | **PASS** | No new failures |
+| vLLM 0.35.0 | Wrong tool parser | **FAIL** | All 160 tool calls lost; 100 of 200 JSON answers empty |
+| vLLM 0.35.0 | Quantized model (AWQ) | **INCONCLUSIVE** | 6 of 200 sums became wrong (3.0%; 90% interval 1.6% to 5.7%) |
+| llama.cpp b13368 | None | **PASS** | No new failures |
+| llama.cpp b13368 | Wrong chat template | **FAIL** | All 160 tool calls lost |
+| llama.cpp b13368 | Quantization from Q8 to Q2 | **FAIL** | 49% of tool requests and 88% of sums failed |
+
+Three observations follow:
+
+- **Configuration failures were invisible to the server.** With the wrong parser and the wrong template, status codes and finish reasons looked normal. With the wrong parser, median latency even improved.
+- **Streaming affected the result.** With the wrong parser, JSON answers were empty only when streamed. Testing without streaming would have missed this.
+- **INCONCLUSIVE carries information.** The AWQ model is probably worse at arithmetic, but 200 sums are too few to show that the increase exceeds the 2-point margin.
+
+The Q2 setting is extreme for a model of this size and was chosen to show clear damage. Some of its sums failed only because the model showed its working instead of the number alone.
+
+### 3.2 Simulation
+
+Each scenario was simulated 1,000 times at the default 2-point margin.
+
+| Property | Target | Result |
 |---|---|---|
-| Six checks gave too many false alarms: up to 16% in small runs | Simulation | FAIL now shares the 5% chance between checks |
-| PASS when every request failed in all three recordings | Code review | Now INCONCLUSIVE |
-| A bad first recording could hide a regression | Code review | Now INCONCLUSIVE when the two old runs clearly differ |
-| Tool calls in some SGLang and older vLLM reply formats were misread | Code review | Both formats are handled and tested |
-| Replies cut off partway counted as completed, so a failing server could get PASS | Code review | They now fail `completed` |
-| Calling a tool twice looked the same as calling it once | Code review | The number of calls is compared too |
+| False FAIL when nothing changed | At most 5% | At most 1.6% |
+| Wrong PASS when failures rise by 2.5 points or more | At most 5% | At most 3.3% |
+| Detection of a 10-point increase with 500 requests, up to 5% already failing | At least 95% | 96.5% to 100% |
+| The same, with 10% already failing | At least 95% | **78.5%: not met** |
+
+With 10% already failing, 1,000 requests raise detection to 97.9%. For an increase only just above the margin, a wrong PASS can occur about 7% of the time with the fewest requests that can pass (133). Full tables are in [BENCHMARKS.md](BENCHMARKS.md).
+
+## 4. Defects found during development
+
+| Defect | Found by | Resolution |
+|---|---|---|
+| Running several checks raised false alarms to as much as 16% in small runs | Simulation | The 5% false-alarm chance is shared between the checks |
+| A setup where every request failed in all three recordings received PASS | Code review | Returns INCONCLUSIVE |
+| A bad first recording could hide a regression | Code review | Returns INCONCLUSIVE when the two old runs clearly differ |
+| Replies cut off partway counted as completed | Code review | They fail `completed` |
+| Calling a tool twice was treated as calling it once | Code review | The number of calls is compared |
+| Tool calls in some SGLang and older vLLM formats were misread | Code review | Both formats are supported and tested |
+| Matching many expected tool calls could take a very long time | Code review | A faster matching method is used, with a test |
 | Part of the API key could be saved when a long error was shortened | Development | The key is removed before shortening |
-| The API key could be saved if a normal reply repeated it | Code review | Removed from responses too, for keys of 12 or more characters |
+| The API key could be saved if a normal reply repeated it | Code review | Keys of 12 or more characters are removed from responses |
 
-One suggested fix was rejected. Ignoring errors in the control run would have made lost tool calls easier to see, but simulated false FAILs rose to as many as 319 in 1,000.
+One proposed change was rejected. Ignoring errors in the control run would have made lost tool calls easier to detect, but it raised false FAIL verdicts to as many as 319 in 1,000 simulations.
 
-## Limits
+## 5. Limitations
 
-**What `llm-upgrade-gate` cannot see**
-- Fluent nonsense in plain chat, when a request has no expected answer, JSON format or tools
-- Tool arguments that are valid but wrong, unless the request lists the right ones
+### What the tool cannot detect
+
+- Fluent but wrong answers in plain chat, when a request has no expected answer, JSON format or tools
+- Valid but wrong tool arguments, unless the request lists the correct calls
 - Small regressions in small request sets
 
-**What the evidence does not show**
-- The demos cover one small model, two servers and synthetic requests. They say nothing about quantization in general.
-- SGLang formats are tested with a fake server, not a real one. HTTPS has not been tried.
-- The large public vLLM regressions were not reproduced, because they need far bigger GPUs.
-- No other team has used `llm-upgrade-gate` yet, so demand is unproven.
+### What the evidence does not establish
 
-[ARCHITECTURE.md](ARCHITECTURE.md#known-limits) lists the technical limits.
+- **Generality.** The experiments cover one small model, two servers and synthetic requests. They support no general conclusion about quantization.
+- **Known public regressions.** The vLLM issues cited in the specification were not reproduced, because they need much larger GPUs.
+- **Other servers.** SGLang formats were tested only with a fake server. HTTPS was tried with a single request, but not with an LLM server.
+- **Independent use.** No one outside the project is known to have used the tool or repeated the experiments.
 
-## Status
+Technical limits are listed in [ARCHITECTURE.md](ARCHITECTURE.md#known-limits).
 
-| Milestone | State |
+## 6. Status and future work
+
+Version 0.2.1 is available for Linux, Windows and macOS (Apple silicon). All tests pass on the three systems in [CI](https://github.com/NeuralSynth/llm-upgrade-gate/actions), and each download has a signed attestation of where it was built.
+
+Planned work, in order:
+
+1. Independent repetition of the demo
+2. Feedback from teams that run vLLM in production
+3. Identifying which change caused a failure, described in the [roadmap](PROJECT.md#7-roadmap)
+
+## 7. Reproducing the results
+
+| Result | Instructions |
 |---|---|
-| M1. Record | Done |
-| M2. Compare | Done; all simulation targets met |
-| M3. Prove | Demo and first release published, CI passing; a repeat of the demo by someone else remains |
-| M4. Find which change caused a failure | Not started |
+| vLLM experiments | [demo/README.md](demo/README.md) |
+| llama.cpp experiments | [demo/llama-cpp/README.md](demo/llama-cpp/README.md) |
+| Simulations and performance | [BENCHMARKS.md](BENCHMARKS.md#reproduce) |
 
-All tests pass on Linux and Windows in [CI](https://github.com/NeuralSynth/llm-upgrade-gate/actions).
-
-## Next steps
-
-1. Have someone else repeat the demo from its README.
-2. Ask 10 teams that run vLLM what broke in their last upgrade. Their answers decide whether this grows beyond a portfolio project.
-3. Start M4, using what the demo taught.
+All recordings are included, so the experiment verdicts can be checked without a GPU.

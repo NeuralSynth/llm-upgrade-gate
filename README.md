@@ -91,9 +91,9 @@ What it cannot see:
 ## Learn more
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): how it works and why
-- [REPORT.md](REPORT.md): the problem, results and limits
+- [REPORT.md](REPORT.md): technical report with method, results and limits
 - [BENCHMARKS.md](BENCHMARKS.md): verdict accuracy, speed and memory
-- [PROJECT.md](PROJECT.md): requirements and plan
+- [PROJECT.md](PROJECT.md): requirements, scope and roadmap
 
 ## Get help and contribute
 

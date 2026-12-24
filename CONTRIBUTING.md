@@ -19,7 +19,7 @@ If a server's reply was misread, include the smallest made-up reply that shows i
 
 ## Suggest a feature
 
-Open an issue before writing code, so you don't spend time on something that won't fit. [PROJECT.md](PROJECT.md#not-in-version-1) lists what is out of scope, such as speed verdicts, using another LLM as a judge, and managing servers.
+Open an issue before writing code, so you don't spend time on something that won't fit. [PROJECT.md](PROJECT.md#out-of-scope) lists what is out of scope, such as speed verdicts, using another LLM as a judge, and managing servers.
 
 ## Set up
 
